@@ -1,0 +1,151 @@
+"""Executa as etapas do projeto em ordem, salvando o resultado de cada uma.
+
+Pode ser interrompido a qualquer momento: ao rodar de novo, pula o que já foi concluído.
+"""
+from pathlib import Path
+from typing import Callable
+
+from . import documento, transcricao, video
+from .config import Config
+from .ia import criar_provedor
+from .ia import esquema, prompts
+from .projeto import ETAPAS, Projeto
+
+Aviso = Callable[[str, float | None], None]   # (mensagem, fração 0..1 ou None)
+
+
+class Interrompido(Exception):
+    """A execução parou para o usuário agir (responder perguntas)."""
+
+
+class Pipeline:
+    def __init__(self, projeto: Projeto, cfg: Config, aviso: Aviso | None = None):
+        self.p = projeto
+        self.cfg = cfg
+        self.aviso = aviso or (lambda m, f=None: None)
+        self.ia = None
+        self._cancelado = False
+
+    def cancelar(self):
+        self._cancelado = True
+        if self.ia:
+            self.ia.cancelar()
+
+    def _checar(self):
+        if self._cancelado:
+            raise Interrompido("Execução pausada. O progresso foi salvo.")
+
+    # ------------------------------------------------------------------ etapas
+    def transcrever(self):
+        self.aviso("Extraindo o áudio do vídeo…", None)
+        audio = video.extrair_audio(self.cfg.ffmpeg(), self.p.video, self.p.pasta / "audio.pcm")
+        self._checar()
+        self.aviso(f"Transcrevendo o áudio (modelo {self.cfg.modelo_whisper}). "
+                   "Na primeira vez o modelo é baixado.", 0.0)
+        segs = transcricao.transcrever(audio, self.cfg.modelo_whisper, self.cfg.pasta_modelos_whisper,
+                                       lambda f: self.aviso("Transcrevendo o áudio…", f))
+        if not segs:
+            raise RuntimeError("Nenhuma fala foi reconhecida no vídeo. Verifique se o vídeo tem áudio.")
+        self.p.gravar_json("transcricao.json", segs)
+        (self.p.pasta / "transcricao.txt").write_text(transcricao.como_texto(segs), encoding="utf-8")
+        audio.unlink(missing_ok=True)
+        self.p.concluir("transcrito")
+
+    def extrair_telas(self):
+        ff = self.cfg.ffmpeg()
+        self.aviso("Identificando as mudanças de tela…", None)
+        momentos = video.selecionar_momentos(ff, self.p.video)
+        self._checar()
+        self.aviso(f"Extraindo {len(momentos)} telas…", None)
+        telas = video.extrair_telas(ff, self.p.video, self.p.sub("telas"), self.p.sub("telas_grade"), momentos)
+        info = {"duracao": video.duracao(ff, self.p.video), "nome_video": self.p.video.name, "telas": telas}
+        self.p.gravar_json("video.json", info)
+        self.p.concluir("telas")
+
+    def analisar(self):
+        self.ia = criar_provedor(self.cfg)
+        self.aviso(f"Verificando {self.ia.nome}…", None)
+        self.ia.verificar()
+        info = self.p.ler_json("video.json")
+        segs = self.p.ler_json("transcricao.json")
+        prompt = prompts.analise_inicial(self.p.nome, self.p.dados.get("solicitante", ""),
+                                         transcricao.como_texto(segs), info["telas"])
+        self.aviso("O Claude está assistindo às telas e lendo a transcrição. "
+                   "Isso costuma levar de 2 a 6 minutos…", None)
+        an = self.ia.gerar_json(prompt, esquema.ANALISE, self.p.pasta, self.p.pasta / "ia" / "analise_inicial.log")
+        self._ajustar(an)
+        self.p.gravar_json("ia/analise_inicial.json", an)
+        self.p.concluir("analisado")
+        if not an.get("perguntas"):
+            # Nada a perguntar: as etapas de perguntas e refinamento são dispensadas.
+            self.p.gravar_json("ia/analise_final.json", an)
+            self.p.concluir("respondido")
+            self.p.concluir("refinado")
+
+    def salvar_respostas(self, respostas: dict[str, str], finalizar: bool):
+        """Chamado pela tela de perguntas. Pode salvar parcialmente e continuar depois."""
+        self.p.dados["respostas"] = respostas
+        self.p.salvar()
+        if finalizar:
+            self.p.concluir("respondido")
+
+    def refinar(self):
+        self.ia = criar_provedor(self.cfg)
+        an = self.p.ler_json("ia/analise_inicial.json")
+        resp = self.p.dados.get("respostas", {})
+        lista = [{"id": q["id"], "pergunta": q["pergunta"],
+                  "resposta": (resp.get(q["id"]) or "").strip() or f"(sem resposta; manter sugestão: {q['sugestao']})"}
+                 for q in an["perguntas"]]
+        self.aviso("O Claude está incorporando as respostas na especificação…", None)
+        final = self.ia.gerar_json(prompts.analise_final(an, lista, self.p.dados.get("solicitante", "")),
+                                   esquema.ANALISE, self.p.pasta, self.p.pasta / "ia" / "analise_final.log")
+        self._ajustar(final)
+        final["perguntas"] = []
+        self.p.gravar_json("ia/analise_final.json", final)
+        self.p.concluir("refinado")
+
+    def gerar_documento(self):
+        self.aviso("Montando o documento Word…", None)
+        an = self.p.ler_json("ia/analise_final.json")
+        saida = self.p.sub("saida")
+        (saida / "abertura.txt").write_text(documento.texto_abertura(an["abertura"]), encoding="utf-8")
+        nome = "".join(ch for ch in f"Especificacao - {an['titulo']}" if ch not in '<>:"/\\|?*')[:100]
+        arq = documento.gerar(an, self.p.pasta / "telas", self.p.pasta / "figuras",
+                              self.p.ler_json("transcricao.json"), self.p.ler_json("video.json"),
+                              saida / f"{nome}.docx")
+        self.p.dados["documento"] = str(arq.relative_to(self.p.pasta))
+        self.p.concluir("documento")
+
+    def _ajustar(self, an: dict):
+        sol = self.p.dados.get("solicitante")
+        if sol:
+            an["abertura"]["solicitante"] = sol
+
+    # ------------------------------------------------------------------ execução
+    def executar(self):
+        """Roda da próxima etapa pendente até o fim, ou até precisar do usuário."""
+        passos = {
+            "transcrito": self.transcrever,
+            "telas": self.extrair_telas,
+            "analisado": self.analisar,
+            "refinado": self.refinar,
+            "documento": self.gerar_documento,
+        }
+        while (etapa := self.p.proxima_etapa()) is not None:
+            self._checar()
+            if etapa == "respondido":
+                raise Interrompido("Responda às perguntas para continuar.")
+            try:
+                passos[etapa]()
+            except Interrompido:
+                raise
+            except Exception as e:
+                if self._cancelado:
+                    raise Interrompido("Execução pausada. O progresso foi salvo.")
+                self.p.registrar_erro(etapa, str(e))
+                raise
+        self.aviso("Concluído.", 1.0)
+
+
+def rotulo(etapa: str) -> str:
+    return dict(ETAPAS)[etapa]
