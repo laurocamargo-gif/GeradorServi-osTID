@@ -1,0 +1,9 @@
+Propósito: Tornar obrigatório o preenchimento do campo "Valor Frete" no Romaneio de Entrega.
+
+Solicitante: [informar]
+
+Caminho: Expedição > Controle de Entregas > Movimentos > Romaneio de Entrega > Incluir.
+
+Descrição: Ao incluir um romaneio, o sistema não deve permitir a gravação (botão OK) enquanto o campo "Valor Frete" não for informado. Deve exibir uma mensagem solicitando o preenchimento e posicionar o cursor no campo. Após o preenchimento, o romaneio é salvo normalmente.
+
+Tem anexo?: Detalhamento.
