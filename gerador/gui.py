@@ -18,6 +18,7 @@ from . import __version__, marca
 from .config import Config
 from .documento import texto_abertura
 from .ia import ErroIA, criar_provedor
+from .ia.claude_local import ClaudeNaoEncontrado
 from .pipeline import Interrompido, Pipeline
 from .projeto import ETAPAS, Projeto
 
@@ -50,6 +51,20 @@ def abrir_arquivo(caminho: Path):
     QDesktopServices.openUrl(QUrl.fromLocalFile(str(caminho)))
 
 
+def mostrar_erro_claude(pai, msg: str):
+    """Mensagem com o passo a passo e um botão para copiar o comando de instalação."""
+    caixa = QMessageBox(pai)
+    caixa.setIcon(QMessageBox.Warning)
+    caixa.setWindowTitle("Claude Code")
+    caixa.setText(msg)
+    caixa.setTextInteractionFlags(Qt.TextSelectableByMouse)
+    bt = caixa.addButton("Copiar comando de instalação", QMessageBox.ActionRole)
+    caixa.addButton(QMessageBox.Ok)
+    caixa.exec()
+    if caixa.clickedButton() is bt:
+        QGuiApplication.clipboard().setText("irm https://claude.ai/install.ps1 | iex")
+
+
 # ====================================================================== trabalhador
 class Trabalhador(QObject):
     aviso = Signal(str, float)          # -1 = indeterminado
@@ -65,6 +80,8 @@ class Trabalhador(QObject):
             self.terminou.emit("ok", "Documentação gerada.")
         except Interrompido as e:
             self.terminou.emit("parado", str(e))
+        except ClaudeNaoEncontrado as e:
+            self.terminou.emit("claude", str(e))
         except ErroIA as e:
             self.terminou.emit("erro", str(e))
         except Exception as e:
@@ -91,8 +108,9 @@ class DialogoConfig(QDialog):
         f.addRow("Inteligência artificial:", self.provedor)
         self.claude = QLineEdit(cfg.caminho_claude)
         self.claude.setPlaceholderText(f"automático: {cfg.claude() or 'não encontrado no PATH'}")
+        bcp = QPushButton("…"); bcp.clicked.connect(self._escolher_claude)
         bc = QPushButton("Testar"); bc.clicked.connect(self._testar)
-        h = QHBoxLayout(); h.addWidget(self.claude); h.addWidget(bc)
+        h = QHBoxLayout(); h.addWidget(self.claude); h.addWidget(bcp); h.addWidget(bc)
         f.addRow("Executável do Claude:", h)
         self.modelo = QLineEdit(cfg.modelo_claude)
         self.modelo.setPlaceholderText("padrão do Claude Code (ex.: opus, sonnet)")
@@ -117,6 +135,12 @@ class DialogoConfig(QDialog):
         if d:
             self.pasta.setText(d)
 
+    def _escolher_claude(self):
+        arq, _ = QFileDialog.getOpenFileName(self, "Executável do Claude Code", str(Path.home()),
+                                             "Executáveis (claude.exe claude.cmd);;Todos (*.*)")
+        if arq:
+            self.claude.setText(arq)
+
     def _aplicar(self, cfg: Config):
         cfg.pasta_projetos = self.pasta.text().strip()
         cfg.provedor_ia = self.provedor.currentData()
@@ -131,9 +155,9 @@ class DialogoConfig(QDialog):
         self._aplicar(tmp)
         try:
             v = criar_provedor(tmp).verificar()
-            QMessageBox.information(self, "Claude", f"Claude Code encontrado: {v}")
+            QMessageBox.information(self, "Claude", f"Claude Code encontrado: {v}\n{tmp.claude()}")
         except ErroIA as e:
-            QMessageBox.warning(self, "Claude", str(e))
+            mostrar_erro_claude(self, str(e))
 
     def _ok(self):
         self._aplicar(self.cfg)
@@ -484,7 +508,9 @@ class Janela(QMainWindow):
         self.projeto = Projeto.abrir(self.projeto.pasta)
         self._carregar_lista(self.projeto.pasta)
         self._mostrar_projeto()
-        if status == "erro":
+        if status == "claude":
+            mostrar_erro_claude(self, msg)
+        elif status == "erro":
             QMessageBox.warning(self, "Erro", f"{msg}\n\nO progresso até aqui foi salvo.")
 
     def _respostas(self, resp: dict, finalizar: bool):

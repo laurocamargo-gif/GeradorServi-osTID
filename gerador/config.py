@@ -55,4 +55,40 @@ class Config:
     def claude(self) -> str | None:
         if self.caminho_claude:
             return self.caminho_claude
-        return shutil.which("claude")
+        return localizar_claude()
+
+
+def localizar_claude() -> str | None:
+    """Procura o Claude Code (CLI) no PATH e nos locais padrão de instalação.
+
+    Programas abertos pelo Explorer só enxergam o PATH do momento do login, por isso,
+    logo após instalar o Claude Code, ele pode não estar no PATH: procuramos direto
+    nas pastas onde os instaladores o colocam.
+    """
+    achado = shutil.which("claude")
+    if achado:
+        return achado
+    home = Path.home()
+    appdata = Path(os.environ.get("APPDATA", home / "AppData" / "Roaming"))
+    candidatos = [
+        home / ".local" / "bin" / "claude.exe",     # instalador oficial (install.ps1)
+        home / ".local" / "bin" / "claude",
+        appdata / "npm" / "claude.cmd",             # npm install -g @anthropic-ai/claude-code
+        home / ".claude" / "local" / "claude.exe",
+        home / ".claude" / "local" / "claude",
+    ]
+    for c in candidatos:
+        if c.is_file():
+            return str(c)
+    return None
+
+
+INSTRUCOES_CLAUDE = """Este programa usa o Claude Code de linha de comando (CLI), que é diferente do app Claude para desktop.
+
+1. Abra o PowerShell (não precisa ser administrador) e rode:
+       irm https://claude.ai/install.ps1 | iex
+2. Ainda no PowerShell, rode:  claude
+   Faça o login com a mesma conta Claude que você já usa e depois feche com /exit.
+3. Volte aqui e clique em Configurações › Testar.
+
+Se o Claude estiver instalado em outro local, informe o caminho do claude.exe em Configurações."""

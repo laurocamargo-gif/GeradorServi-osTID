@@ -112,3 +112,15 @@ def test_pipeline_completo_com_pausa_nas_perguntas(tmp_path, video_sintetico, mo
     assert (p.pasta / p.dados["documento"]).exists()
     assert "Solicitante: Maria" in (p.pasta / "saida" / "abertura.txt").read_text(encoding="utf-8")
     assert "Sim" in ia.chamadas[1]                   # resposta chegou à IA
+
+
+def test_localiza_claude_fora_do_path(tmp_path, monkeypatch):
+    from gerador import config
+    monkeypatch.setattr(config.shutil, "which", lambda nome: None)
+    monkeypatch.setattr(config.Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "AppData" / "Roaming"))
+    assert config.localizar_claude() is None
+    exe = tmp_path / ".local" / "bin" / "claude.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("")
+    assert config.localizar_claude() == str(exe)

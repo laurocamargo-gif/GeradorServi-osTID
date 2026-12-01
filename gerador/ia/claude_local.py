@@ -15,6 +15,10 @@ from .base import ErroIA, ProvedorIA
 SEM_JANELA = 0x08000000 if os.name == "nt" else 0
 
 
+class ClaudeNaoEncontrado(ErroIA):
+    pass
+
+
 def _comando_base(exe: str) -> list[str]:
     """No Windows, a instalação via npm cria `claude.cmd`. Passar JSON por um .cmd
     passa pelo cmd.exe e estraga as aspas, então chamamos o node direto nesses casos."""
@@ -39,8 +43,8 @@ class ClaudeLocal(ProvedorIA):
 
     def _cmd(self) -> list[str]:
         if not self.exe:
-            raise ErroIA("Não encontrei o Claude Code ('claude') nesta máquina. Instale-o e faça login, "
-                         "ou informe o caminho do executável em Configurações.")
+            from ..config import INSTRUCOES_CLAUDE
+            raise ClaudeNaoEncontrado("Não encontrei o Claude Code (CLI) neste computador.\n\n" + INSTRUCOES_CLAUDE)
         return _comando_base(self.exe)
 
     def verificar(self) -> str:

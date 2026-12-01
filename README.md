@@ -36,7 +36,11 @@ Cada serviço fica em uma pasta própria (padrão: `Documentos\Servicos TID`). A
 ## Requisitos na máquina
 
 - Windows 10/11 64 bits.
-- **Claude Code** instalado e com login feito (o comando `claude` precisa funcionar no terminal). O app usa a conta logada no Claude Code. Se o `claude` não estiver no PATH, informe o caminho em **Configurações**.
+- **Claude Code de linha de comando (CLI)** instalado e com login feito. Ele é diferente do app Claude para desktop. Para instalar, rode no PowerShell:
+  ```powershell
+  irm https://claude.ai/install.ps1 | iex
+  ```
+  Depois rode `claude` uma vez para fazer o login com a sua conta e saia com `/exit`. O app encontra o Claude no PATH ou em `%USERPROFILE%\.local\bin\claude.exe`. Se ele estiver em outro lugar, informe o caminho em **Configurações**.
 - Internet no primeiro uso, para baixar o modelo de transcrição (~460 MB no modelo *small*). Depois funciona offline, exceto a etapa do Claude.
 
 A opção **API da Anthropic** já está prevista em Configurações (`gerador/ia/`) e será implementada depois.
