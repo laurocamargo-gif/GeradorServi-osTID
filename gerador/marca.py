@@ -19,8 +19,8 @@ def pasta_assets() -> Path:
     return base / "assets"
 
 
-def logo() -> Path:
-    return pasta_assets() / "logo_tid.png"
+def logo(escuro: bool = False) -> Path:
+    return pasta_assets() / ("logo_tid_escuro.png" if escuro else "logo_tid.png")
 
 
 def icone() -> Path:

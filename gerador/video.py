@@ -118,3 +118,13 @@ def extrair_telas(ffmpeg: str, video: Path, pasta_telas: Path, pasta_grade: Path
             grade(im).save(pasta_grade / nome)
         telas.append({"arquivo": nome, "tempo": round(t, 1), "largura": largura, "altura": altura})
     return telas
+
+
+def miniatura(ffmpeg: str, video: Path, destino: Path, largura: int = 480) -> Path | None:
+    """Quadro do vídeo (em ~1 s) para mostrar na tela de novo serviço."""
+    try:
+        _rodar([ffmpeg, "-y", "-ss", "1", "-i", str(video), "-frames:v", "1",
+                "-vf", f"scale={largura}:-2", str(destino)], timeout=20)
+        return destino if destino.exists() else None
+    except Exception:
+        return None

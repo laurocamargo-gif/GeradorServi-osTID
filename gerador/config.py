@@ -23,6 +23,7 @@ class Config:
     pasta_modelos_whisper: str = field(default_factory=lambda: str(pasta_app() / "modelos"))
     caminho_ffmpeg: str = ""                # vazio = ffmpeg embutido ou do PATH
     timeout_ia_min: int = 20
+    tema: str = "claro"                     # claro | escuro
 
     @classmethod
     def carregar(cls) -> "Config":

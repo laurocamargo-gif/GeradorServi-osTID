@@ -1,20 +1,21 @@
-"""Interface gráfica (PySide6)."""
-import os
-import subprocess
+"""Interface gráfica (PySide6): visual clean, com tema claro e escuro."""
 import sys
+import tempfile
 import traceback
+from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QThread, Signal, QUrl
-from PySide6.QtGui import QDesktopServices, QFont, QGuiApplication, QIcon, QPixmap
+from PySide6.QtCore import (QEasingCurve, QObject, QPropertyAnimation, QRectF, QSize, Qt, QThread,
+                            QTimer, QUrl, Signal)
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QGuiApplication, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
-    QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
-    QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox, QStackedWidget,
-    QVBoxLayout, QWidget,
+    QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+    QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy,
+    QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
 )
 
-from . import __version__, marca
+from . import __version__, marca, tema, video
 from .config import Config
 from .documento import texto_abertura
 from .ia import ErroIA, criar_provedor
@@ -22,33 +23,95 @@ from .ia.claude_local import ClaudeNaoEncontrado
 from .pipeline import Interrompido, Pipeline
 from .projeto import ETAPAS, Projeto
 
-V, C = "#" + marca.VERMELHO, "#" + marca.CINZA
-ESTILO = f"""
-QWidget {{ font-family: {marca.FONTE}; font-size: 10pt; color: #333; }}
-QMainWindow, QWidget#fundo {{ background: #FAFAFA; }}
-QFrame#topo {{ background: white; border-bottom: 3px solid {V}; }}
-QLabel#titulo {{ font-size: 15pt; font-weight: bold; color: {V}; }}
-QLabel#sub {{ color: #777; }}
-QLabel#secao {{ font-size: 11pt; font-weight: bold; color: {V}; margin-top: 6px; }}
-QPushButton {{ background: white; border: 1px solid {C}; border-radius: 4px; padding: 6px 14px; }}
-QPushButton:hover {{ border-color: {V}; color: {V}; }}
-QPushButton:disabled {{ color: #AAA; border-color: #DDD; }}
-QPushButton#primario {{ background: {V}; color: white; border: none; font-weight: bold; }}
-QPushButton#primario:hover {{ background: #{marca.VERMELHO_ESCURO}; color: white; }}
-QPushButton#primario:disabled {{ background: #D9A8A5; }}
-QListWidget {{ background: white; border: 1px solid #DDD; }}
-QListWidget::item {{ padding: 8px; border-bottom: 1px solid #EEE; }}
-QListWidget::item:selected {{ background: #F6E5E4; color: #333; border-left: 4px solid {V}; }}
-QLineEdit, QPlainTextEdit, QComboBox, QSpinBox {{ background: white; border: 1px solid #CCC; border-radius: 3px; padding: 4px; }}
-QLineEdit:focus, QPlainTextEdit:focus {{ border-color: {V}; }}
-QProgressBar {{ border: 1px solid #DDD; border-radius: 3px; background: white; height: 14px; text-align: center; }}
-QProgressBar::chunk {{ background: {V}; }}
-QFrame#cartao {{ background: white; border: 1px solid #E2E2E2; border-left: 4px solid {V}; border-radius: 3px; }}
-"""
+EXT_VIDEO = (".mp4", ".mkv", ".avi", ".mov", ".wmv", ".webm", ".m4v")
 
 
 def abrir_arquivo(caminho: Path):
     QDesktopServices.openUrl(QUrl.fromLocalFile(str(caminho)))
+
+
+# ====================================================================== ícones que acompanham o tema
+class _Icones:
+    """Guarda (botão/rótulo, ícone, papel) para redesenhar na cor certa ao trocar o tema."""
+
+    def __init__(self):
+        self.itens = []
+
+    def cor(self, papel: str) -> str:
+        return {"primario": tema.T["primaria_texto"], "fantasma": tema.T["suave"], "suave": tema.T["fraco"],
+                "destaque": tema.T["primaria"], "erro": tema.T["erro"]}.get(papel, tema.T["texto"])
+
+    def aplicar(self, w, nome: str, papel: str = "normal", tam: int = 18):
+        self.itens.append((w, nome, papel, tam))
+        self._pintar(w, nome, papel, tam)
+
+    def _pintar(self, w, nome, papel, tam):
+        if isinstance(w, QLabel):
+            w.setPixmap(tema.pixmap(nome, self.cor(papel), tam))
+        else:
+            w.setIcon(tema.icone(nome, self.cor(papel), tam))
+            w.setIconSize(QSize(tam, tam))
+
+    def atualizar(self):
+        vivos = []
+        for w, nome, papel, tam in self.itens:
+            try:
+                self._pintar(w, nome, papel, tam)
+                vivos.append((w, nome, papel, tam))
+            except RuntimeError:          # widget já destruído
+                pass
+        self.itens = vivos
+
+
+ICONES = _Icones()
+
+
+def botao(texto: str, icone: str | None = None, papel: str = "secundario", tam: int = 16,
+          icone_depois: bool = False) -> QPushButton:
+    if icone and texto:                       # respiro entre o ícone e o texto
+        texto = f"{texto}  " if icone_depois else f"  {texto}"
+    b = QPushButton(texto)
+    if icone_depois:
+        b.setLayoutDirection(Qt.RightToLeft)
+    if papel in ("primario", "fantasma", "icone"):
+        b.setObjectName(papel)
+    b.setCursor(Qt.PointingHandCursor)
+    if icone:
+        ICONES.aplicar(b, icone, {"primario": "primario", "fantasma": "fantasma"}.get(papel, "normal"), tam)
+    return b
+
+
+def rotulo(texto: str = "", nome: str | None = None, quebra: bool = False) -> QLabel:
+    l = QLabel(texto)
+    if nome:
+        l.setObjectName(nome)
+    l.setWordWrap(quebra)
+    return l
+
+
+def chip(texto: str, tom: str) -> QLabel:
+    l = QLabel(texto)
+    l.setProperty("chip", True)
+    l.setProperty("tom", tom)
+    l.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+    return l
+
+
+def cartao(nome: str = "cartao", margem: int = 20) -> tuple[QFrame, QVBoxLayout]:
+    f = QFrame(); f.setObjectName(nome)
+    v = QVBoxLayout(f); v.setContentsMargins(margem, margem, margem, margem); v.setSpacing(10)
+    return f, v
+
+
+def status_projeto(p: Projeto) -> tuple[str, str]:
+    prox = p.proxima_etapa()
+    if prox is None:
+        return "Concluído", "ok"
+    if p.dados.get("erro"):
+        return "Erro", "erro"
+    if prox == "respondido":
+        return "Aguardando respostas", "alerta"
+    return "Em andamento", "andamento"
 
 
 def mostrar_erro_claude(pai, msg: str):
@@ -68,7 +131,7 @@ def mostrar_erro_claude(pai, msg: str):
 # ====================================================================== trabalhador
 class Trabalhador(QObject):
     aviso = Signal(str, float)          # -1 = indeterminado
-    terminou = Signal(str, str)         # (status, mensagem)  status: ok | parado | erro
+    terminou = Signal(str, str)         # (status, mensagem)  status: ok | parado | erro | claude
 
     def __init__(self, projeto: Projeto, cfg: Config):
         super().__init__()
@@ -89,27 +152,531 @@ class Trabalhador(QObject):
             self.terminou.emit("erro", f"{type(e).__name__}: {e}")
 
 
-# ====================================================================== diálogos
+# ====================================================================== componentes
+class Etapas(QWidget):
+    """Linha do tempo vertical das etapas, desenhada à mão (círculos ligados por uma linha)."""
+
+    ALT = 44
+
+    def __init__(self):
+        super().__init__()
+        self.estados: list[tuple[str, str]] = []     # (rótulo, feito|atual|erro|pendente)
+        self.rodando = False
+        self.angulo = 0
+        self.timer = QTimer(self); self.timer.timeout.connect(self._girar)
+        self.setMinimumHeight(self.ALT * len(ETAPAS))
+
+    def definir(self, estados, rodando: bool):
+        self.estados, self.rodando = estados, rodando
+        self.setMinimumHeight(self.ALT * len(estados))
+        if rodando and not self.timer.isActive():
+            self.timer.start(30)
+        elif not rodando:
+            self.timer.stop()
+        self.update()
+
+    def _girar(self):
+        self.angulo = (self.angulo + 8) % 360
+        self.update()
+
+    def paintEvent(self, _):
+        T = tema.T
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
+        r, x = 11, 14
+        for i, (rot, est) in enumerate(self.estados):
+            cy = i * self.ALT + self.ALT / 2
+            if i < len(self.estados) - 1:                 # linha até a próxima etapa
+                cor = T["sucesso"] if est == "feito" else T["borda_forte"]
+                p.setPen(QPen(QColor(cor), 2)); p.drawLine(x, int(cy + r + 2), x, int(cy + self.ALT - r - 2))
+            c = QRectF(x - r, cy - r, 2 * r, 2 * r)
+            if est == "feito":
+                p.setPen(Qt.NoPen); p.setBrush(QColor(T["sucesso"])); p.drawEllipse(c)
+                p.drawPixmap(c.adjusted(5, 5, -5, -5).toRect(), tema.pixmap("check", "#FFFFFF", 12))
+            elif est == "erro":
+                p.setPen(Qt.NoPen); p.setBrush(QColor(T["erro"])); p.drawEllipse(c)
+                p.setPen(QPen(QColor("#FFFFFF"), 2.2, Qt.SolidLine, Qt.RoundCap))
+                p.drawLine(c.adjusted(7, 7, -7, -7).topLeft(), c.adjusted(7, 7, -7, -7).bottomRight())
+                p.drawLine(c.adjusted(7, 7, -7, -7).topRight(), c.adjusted(7, 7, -7, -7).bottomLeft())
+            elif est == "atual":
+                p.setBrush(QColor(T["primaria_suave"])); p.setPen(QPen(QColor(T["primaria"]), 2)); p.drawEllipse(c)
+                if self.rodando:
+                    p.setPen(QPen(QColor(T["primaria"]), 2.5, Qt.SolidLine, Qt.RoundCap)); p.setBrush(Qt.NoBrush)
+                    p.drawArc(c.adjusted(4, 4, -4, -4), -self.angulo * 16, 100 * 16)
+                else:
+                    p.setPen(Qt.NoPen); p.setBrush(QColor(T["primaria"])); p.drawEllipse(c.adjusted(7, 7, -7, -7))
+            else:
+                p.setBrush(QColor(T["superficie"])); p.setPen(QPen(QColor(T["borda_forte"]), 2)); p.drawEllipse(c)
+            f = QFont(self.font()); f.setWeight(QFont.DemiBold if est in ("atual", "erro") else QFont.Normal)
+            p.setFont(f)
+            p.setPen(QColor(T["fraco"] if est == "pendente" else T["texto"]))
+            p.drawText(QRectF(x + r + 14, cy - 12, self.width() - 60, 24), Qt.AlignVCenter, rot)
+        p.end()
+
+
+class ItemServico(QWidget):
+    def __init__(self, p: Projeto):
+        super().__init__()
+        self.nome = p.nome
+        v = QVBoxLayout(self); v.setContentsMargins(12, 10, 12, 10); v.setSpacing(6)
+        n = rotulo(p.nome); n.setStyleSheet("font-weight:600; background:transparent")
+        n.setWordWrap(True)
+        v.addWidget(n)
+        h = QHBoxLayout(); h.setSpacing(8)
+        txt, tom = status_projeto(p)
+        h.addWidget(chip(txt, tom))
+        try:
+            quando = datetime.fromisoformat(p.dados["atualizado_em"]).strftime("%d/%m %H:%M")
+        except (KeyError, ValueError):
+            quando = ""
+        d = rotulo(quando, "fraco"); d.setStyleSheet("background:transparent")
+        h.addStretch(); h.addWidget(d)
+        v.addLayout(h)
+
+
+class AreaVideo(QFrame):
+    """Área de arrastar e soltar o vídeo (ou clicar para escolher)."""
+    escolhido = Signal(str)
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("dropzone")
+        self.setAcceptDrops(True)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setMinimumHeight(190)
+        v = QVBoxLayout(self); v.setAlignment(Qt.AlignCenter); v.setSpacing(6)
+        self.img = QLabel(); self.img.setAlignment(Qt.AlignCenter); self.img.setStyleSheet("background:transparent")
+        self.t1 = rotulo("Arraste o vídeo aqui"); self.t1.setAlignment(Qt.AlignCenter)
+        self.t1.setStyleSheet("font-size:12pt; font-weight:600; background:transparent")
+        self.t2 = rotulo("ou clique para escolher  •  MP4, MKV, AVI, MOV, WMV", "suave"); self.t2.setAlignment(Qt.AlignCenter)
+        self.t2.setStyleSheet("background:transparent")
+        for w in (self.img, self.t1, self.t2):
+            v.addWidget(w)
+        self.limpar()
+
+    def limpar(self):
+        self.caminho = ""
+        self.img.clear()
+        ICONES.aplicar(self.img, "upload", "suave", 34)
+        self.t1.setText("Arraste o vídeo aqui")
+        self.t2.setText("ou clique para escolher  •  MP4, MKV, AVI, MOV, WMV")
+
+    def mostrar(self, caminho: str, miniatura: Path | None, duracao: float | None):
+        self.caminho = caminho
+        if miniatura and miniatura.exists():
+            px = QPixmap(str(miniatura)).scaledToHeight(110, Qt.SmoothTransformation)
+            self.img.setPixmap(px)
+        self.t1.setText(Path(caminho).name)
+        info = f"Duração {int(duracao // 60)}:{int(duracao % 60):02d}  •  " if duracao else ""
+        self.t2.setText(info + "clique para trocar")
+
+    def _ativo(self, sim: bool):
+        self.setProperty("ativo", "true" if sim else "false")
+        self.style().unpolish(self); self.style().polish(self)
+
+    def mousePressEvent(self, _):
+        arq, _ = QFileDialog.getOpenFileName(self, "Vídeo do serviço", "",
+                                             "Vídeos (*.mp4 *.mkv *.avi *.mov *.wmv *.webm *.m4v);;Todos (*.*)")
+        if arq:
+            self.escolhido.emit(arq)
+
+    def dragEnterEvent(self, e):
+        urls = e.mimeData().urls()
+        if urls and urls[0].toLocalFile().lower().endswith(EXT_VIDEO):
+            e.acceptProposedAction(); self._ativo(True)
+
+    def dragLeaveEvent(self, _):
+        self._ativo(False)
+
+    def dropEvent(self, e):
+        self._ativo(False)
+        self.escolhido.emit(e.mimeData().urls()[0].toLocalFile())
+
+
+class Toast(QLabel):
+    def __init__(self, pai):
+        super().__init__(pai)
+        self.setObjectName("toast")
+        self.efeito = QGraphicsOpacityEffect(self); self.setGraphicsEffect(self.efeito)
+        self.anim = QPropertyAnimation(self.efeito, b"opacity", self)
+        self.hide()
+
+    def mostrar(self, texto: str):
+        self.setText(texto); self.adjustSize()
+        pai = self.parentWidget()
+        self.move((pai.width() - self.width()) // 2, pai.height() - self.height() - 32)
+        self.raise_(); self.show()
+        self.anim.stop(); self.anim.setDuration(180); self.anim.setStartValue(0.0); self.anim.setEndValue(1.0)
+        self.anim.start()
+        QTimer.singleShot(1800, self._sumir)
+
+    def _sumir(self):
+        self.anim.stop(); self.anim.setDuration(300); self.anim.setStartValue(1.0); self.anim.setEndValue(0.0)
+        self.anim.setEasingCurve(QEasingCurve.OutCubic)
+        self.anim.finished.connect(self.hide)
+        self.anim.start()
+
+
+def pagina_rolavel(conteudo: QWidget) -> QScrollArea:
+    s = QScrollArea(); s.setWidgetResizable(True); s.setFrameShape(QFrame.NoFrame)
+    s.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+    s.setWidget(conteudo)
+    return s
+
+
+class Pagina(QWidget):
+    """Base: conteúdo centralizado com largura máxima, para não esticar em telas largas."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("pagina")
+        externo = QHBoxLayout(self); externo.setContentsMargins(36, 28, 36, 28)
+        self.corpo = QWidget(); self.corpo.setObjectName("pagina"); self.corpo.setMaximumWidth(920)
+        self.v = QVBoxLayout(self.corpo); self.v.setContentsMargins(0, 0, 0, 0); self.v.setSpacing(16)
+        externo.addStretch(); externo.addWidget(self.corpo, 100); externo.addStretch()
+
+    def cabecalho(self, titulo: str, sub: str = "") -> tuple[QLabel, QLabel]:
+        t = rotulo(titulo, "titulo", True); s = rotulo(sub, "subtitulo", True)
+        self.v.addWidget(t)
+        if sub is not None:
+            self.v.addWidget(s)
+        return t, s
+
+
+# ====================================================================== páginas
+class PaginaNovo(Pagina):
+    criar = Signal(str, str, str)
+
+    def __init__(self, cfg: Config):
+        super().__init__()
+        self.cfg = cfg
+        self.cabecalho("Novo serviço", "Grave um vídeo mostrando as telas e explicando o que precisa ser feito. "
+                       "O programa transcreve, captura as telas e prepara a abertura, a especificação e os testes.")
+        c, cv = cartao(margem=24)
+        self.area = AreaVideo(); self.area.escolhido.connect(self._escolher)
+        cv.addWidget(self.area)
+        g = QGridLayout(); g.setHorizontalSpacing(16); g.setVerticalSpacing(6)
+        g.addWidget(rotulo("Nome do serviço", "suave"), 0, 0)
+        g.addWidget(rotulo("Solicitante", "suave"), 0, 1)
+        self.nome = QLineEdit(); self.nome.setPlaceholderText("Ex.: Romaneio – Valor Frete obrigatório")
+        self.solic = QLineEdit(); self.solic.setPlaceholderText("Quem pediu o serviço")
+        g.addWidget(self.nome, 1, 0); g.addWidget(self.solic, 1, 1)
+        g.setColumnStretch(0, 3); g.setColumnStretch(1, 2)
+        cv.addSpacing(6); cv.addLayout(g)
+        h = QHBoxLayout()
+        self.bt = botao("Iniciar", "play", "primario", 14)
+        self.bt.clicked.connect(self._iniciar)
+        h.addStretch(); h.addWidget(self.bt); cv.addSpacing(6); cv.addLayout(h)
+        self.v.addWidget(c)
+
+        dica, dv = cartao("cartao_suave", 18)
+        cab = QHBoxLayout(); ic = QLabel(); ICONES.aplicar(ic, "ideia", "destaque", 18)
+        cab.addWidget(ic); cab.addWidget(rotulo("Dicas para um bom vídeo", "titulo_cartao")); cab.addStretch()
+        dv.addLayout(cab)
+        dv.addWidget(rotulo("•  Fale o caminho dos menus enquanto navega e diga o nome do campo ou botão envolvido.\n"
+                            "•  Explique como funciona hoje, como deve ficar e as exceções que conhecer.\n"
+                            "•  Grave em boa resolução, com a janela do sistema bem visível.", "suave", True))
+        self.v.addWidget(dica)
+        self.v.addStretch()
+
+    def _escolher(self, arq: str):
+        if not Path(arq).is_file():
+            return
+        tmp = Path(tempfile.gettempdir()) / "GeradorServicosTID" / "miniatura.png"
+        tmp.parent.mkdir(exist_ok=True)
+        try:
+            dur = video.duracao(self.cfg.ffmpeg(), Path(arq))
+        except Exception:
+            dur = None
+        self.area.mostrar(arq, video.miniatura(self.cfg.ffmpeg(), Path(arq), tmp), dur)
+        if not self.nome.text():
+            self.nome.setText(Path(arq).stem)
+
+    def _iniciar(self):
+        if not Path(self.area.caminho).is_file():
+            QMessageBox.warning(self, "Vídeo", "Escolha o vídeo do serviço.")
+            return
+        if not self.nome.text().strip():
+            QMessageBox.warning(self, "Nome", "Informe um nome para o serviço.")
+            self.nome.setFocus()
+            return
+        self.criar.emit(self.area.caminho, self.nome.text().strip(), self.solic.text().strip())
+
+    def limpar(self):
+        self.area.limpar(); self.nome.clear(); self.solic.clear()
+
+
+class PaginaProjeto(Pagina):
+    continuar = Signal()
+    pausar = Signal()
+    refazer = Signal(str)
+    abrir_pasta = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.titulo, self.sub = self.cabecalho("", "")
+        c, cv = cartao(margem=24)
+        topo = QHBoxLayout()
+        topo.addWidget(rotulo("Progresso", "titulo_cartao")); topo.addStretch()
+        self.chip = chip("", "neutro"); topo.addWidget(self.chip)
+        cv.addLayout(topo)
+        self.etapas = Etapas(); cv.addWidget(self.etapas)
+
+        self.erro, ev = cartao("aviso_erro", 14)
+        eh = QHBoxLayout(); ic = QLabel(); ICONES.aplicar(ic, "alerta", "erro", 18)
+        eh.addWidget(ic, 0, Qt.AlignTop); self.erro_txt = rotulo("", quebra=True)
+        self.erro_txt.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        eh.addWidget(self.erro_txt, 1); ev.addLayout(eh)
+        cv.addWidget(self.erro)
+
+        self.msg = rotulo("", "suave", True); cv.addWidget(self.msg)
+        self.barra = QProgressBar(); self.barra.setTextVisible(False); cv.addWidget(self.barra)
+        h = QHBoxLayout(); h.setSpacing(8)
+        self.bt_cont = botao("Continuar", "play", "primario", 14); self.bt_cont.clicked.connect(self.continuar)
+        self.bt_pausa = botao("Pausar", "pausa", tam=14); self.bt_pausa.clicked.connect(self.pausar)
+        self.bt_pasta = botao("Abrir pasta", "pasta", "fantasma"); self.bt_pasta.clicked.connect(self.abrir_pasta)
+        for w in (self.bt_cont, self.bt_pausa, self.bt_pasta):
+            h.addWidget(w)
+        h.addStretch()
+        self.refazer_cb = QComboBox()
+        for chave, rot in ETAPAS[1:]:
+            self.refazer_cb.addItem(rot, chave)
+        self.bt_refazer = botao("Refazer a partir de", "refazer", "fantasma")
+        self.bt_refazer.clicked.connect(lambda: self.refazer.emit(self.refazer_cb.currentData()))
+        h.addWidget(self.bt_refazer); h.addWidget(self.refazer_cb)
+        cv.addSpacing(4); cv.addLayout(h)
+        self.v.addWidget(c)
+        self.v.addStretch()
+
+    def mostrar(self, p: Projeto, rodando: bool):
+        self.titulo.setText(p.nome)
+        partes = [f"Solicitante: {p.dados.get('solicitante') or 'não informado'}"]
+        try:
+            partes.append("Criado em " + datetime.fromisoformat(p.dados["criado_em"]).strftime("%d/%m/%Y %H:%M"))
+        except (KeyError, ValueError):
+            pass
+        self.sub.setText("   •   ".join(partes))
+        prox = p.proxima_etapa()
+        erro = p.dados.get("erro")
+        estados = []
+        for chave, rot in ETAPAS:
+            if p.concluida(chave):
+                estados.append((rot, "feito"))
+            elif erro and erro["etapa"] == chave and not rodando:
+                estados.append((rot, "erro"))
+            elif chave == prox:
+                estados.append((rot, "atual"))
+            else:
+                estados.append((rot, "pendente"))
+        self.etapas.definir(estados, rodando)
+        txt, tom = ("Processando", "andamento") if rodando else status_projeto(p)
+        self.chip.setText(txt); self.chip.setProperty("tom", tom)
+        self.chip.style().unpolish(self.chip); self.chip.style().polish(self.chip)
+        self.erro.setVisible(bool(erro) and not rodando)
+        if erro:
+            self.erro_txt.setText(f"<b>Parou com erro:</b> {erro['mensagem']}<br>"
+                                  "Corrija o problema e clique em Continuar: o que já foi feito não será refeito.")
+        if not rodando:
+            self.msg.setText("" if erro else ("Progresso salvo. Clique em Continuar para seguir de onde parou."
+                                               if prox else "Serviço concluído."))
+            self.barra.setVisible(False)
+        self.bt_cont.setEnabled(not rodando and prox is not None)
+        self.bt_pausa.setEnabled(rodando)
+        self.bt_refazer.setEnabled(not rodando); self.refazer_cb.setEnabled(not rodando)
+
+    def progresso(self, msg: str, frac: float):
+        self.msg.setText(msg)
+        self.barra.setVisible(True)
+        if frac < 0:
+            self.barra.setRange(0, 0)
+        else:
+            self.barra.setRange(0, 100); self.barra.setValue(int(frac * 100))
+
+
+class PaginaPerguntas(Pagina):
+    salvar = Signal(dict, bool)
+
+    def __init__(self):
+        super().__init__()
+        cab = QHBoxLayout()
+        t = rotulo("Perguntas antes de gerar", "titulo"); cab.addWidget(t); cab.addStretch()
+        self.contador = chip("", "neutro"); cab.addWidget(self.contador, 0, Qt.AlignVCenter)
+        self.v.addLayout(cab)
+        self.v.addWidget(rotulo("O vídeo deixou estes pontos em aberto. Responda ou use a sugestão, para que a "
+                                "especificação e os testes fiquem completos. Você pode salvar e continuar depois.",
+                                "subtitulo", True))
+        self.lista = QWidget(); self.lista.setObjectName("pagina")
+        self.lv = QVBoxLayout(self.lista); self.lv.setContentsMargins(0, 0, 8, 0); self.lv.setSpacing(12)
+        self.v.addWidget(pagina_rolavel(self.lista), 1)
+        h = QHBoxLayout()
+        b1 = botao("Salvar e continuar depois", "salvar", tam=15); b1.clicked.connect(lambda: self._salvar(False))
+        b2 = botao("Gerar documentação", "seta", "primario", 15, icone_depois=True)
+        b2.clicked.connect(lambda: self._salvar(True))
+        h.addStretch(); h.addWidget(b1); h.addWidget(b2)
+        self.v.addLayout(h)
+        self.campos: dict[str, QPlainTextEdit] = {}
+
+    def mostrar(self, perguntas: list[dict], respostas: dict):
+        while self.lv.count():
+            w = self.lv.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        self.campos = {}
+        for q in perguntas:
+            c, cv = cartao(margem=18)
+            topo = QHBoxLayout(); topo.setSpacing(10)
+            topo.addWidget(chip(q["id"], "andamento"), 0, Qt.AlignTop)
+            topo.addWidget(rotulo(f"<b>{q['pergunta']}</b>", quebra=True), 1)
+            cv.addLayout(topo)
+            cv.addWidget(rotulo(q["motivo"], "suave", True))
+            ed = QPlainTextEdit(respostas.get(q["id"], "")); ed.setFixedHeight(64)
+            ed.setPlaceholderText("Digite a resposta…")
+            ed.textChanged.connect(self._contar)
+            cv.addWidget(ed)
+            sug = QHBoxLayout(); sug.setSpacing(6)
+            ic = QLabel(); ICONES.aplicar(ic, "ideia", "suave", 15); ic.setContentsMargins(0, 1, 0, 0)
+            sug.addWidget(ic, 0, Qt.AlignTop)
+            sug.addWidget(rotulo(f"Sugestão: {q['sugestao']}", "fraco", True), 1)
+            bs = botao("Usar sugestão", None, "fantasma")
+            bs.clicked.connect(lambda _=False, e=ed, s=q["sugestao"]: e.setPlainText(s))
+            sug.addWidget(bs, 0, Qt.AlignTop)
+            cv.addLayout(sug)
+            self.lv.addWidget(c)
+            self.campos[q["id"]] = ed
+        self.lv.addStretch()
+        self._contar()
+
+    def _contar(self):
+        n = sum(1 for e in self.campos.values() if e.toPlainText().strip())
+        tot = len(self.campos)
+        self.contador.setText(f"{n} de {tot} respondidas")
+        self.contador.setProperty("tom", "ok" if n == tot else "neutro")
+        self.contador.style().unpolish(self.contador); self.contador.style().polish(self.contador)
+
+    def _salvar(self, finalizar: bool):
+        resp = {k: e.toPlainText().strip() for k, e in self.campos.items()}
+        if finalizar and any(not r for r in resp.values()):
+            if QMessageBox.question(self, "Perguntas sem resposta",
+                                    "Há perguntas sem resposta. Nelas será mantida a sugestão. Continuar?") != QMessageBox.Yes:
+                return
+        self.salvar.emit(resp, finalizar)
+
+
+class PaginaResultado(Pagina):
+    refazer = Signal(str)
+    copiado = Signal()
+    abrir_doc = Signal()
+    abrir_pasta = Signal()
+
+    def __init__(self):
+        super().__init__()
+        cab = QHBoxLayout()
+        self.titulo = rotulo("", "titulo", True); cab.addWidget(self.titulo, 1)
+        cab.addWidget(chip("Concluído", "ok"), 0, Qt.AlignVCenter)
+        self.v.addLayout(cab)
+        self.sub = rotulo("", "subtitulo", True); self.v.addWidget(self.sub)
+
+        c, cv = cartao(margem=22)
+        h = QHBoxLayout()
+        tv = QVBoxLayout(); tv.setSpacing(2)
+        tv.addWidget(rotulo("Texto de abertura", "titulo_cartao"))
+        tv.addWidget(rotulo("Cole no campo \"Solicitante\" da aba Descrição. Pode ajustar antes de copiar.", "suave", True))
+        h.addLayout(tv, 1)
+        self.bt_copiar = botao("Copiar", "copiar", "primario", 15); self.bt_copiar.clicked.connect(self._copiar)
+        h.addWidget(self.bt_copiar, 0, Qt.AlignTop)
+        cv.addLayout(h)
+        self.texto = QPlainTextEdit(); self.texto.setObjectName("leitura"); self.texto.setMinimumHeight(210)
+        cv.addWidget(self.texto)
+        self.v.addWidget(c)
+
+        c, cv = cartao(margem=22)
+        h = QHBoxLayout(); h.setSpacing(12)
+        ic = QLabel(); ICONES.aplicar(ic, "documento", "destaque", 28); h.addWidget(ic, 0, Qt.AlignTop)
+        tv = QVBoxLayout(); tv.setSpacing(2)
+        tv.addWidget(rotulo("Especificação (Word)", "titulo_cartao"))
+        self.nome_doc = rotulo("", "suave", True); tv.addWidget(self.nome_doc)
+        h.addLayout(tv, 1)
+        cv.addLayout(h)
+        g = QHBoxLayout(); g.setSpacing(12)
+        self.numeros = {}
+        for chave, rot in (("regras", "Regras de negócio"), ("criterios", "Critérios de aceite"),
+                           ("casos_teste", "Casos de teste")):
+            f, fv = cartao("cartao_suave", 14); fv.setSpacing(0)
+            n = rotulo("0", "numero"); fv.addWidget(n); fv.addWidget(rotulo(rot, "suave"))
+            self.numeros[chave] = n
+            g.addWidget(f)
+        cv.addLayout(g)
+        h = QHBoxLayout(); h.setSpacing(8)
+        b = botao("Abrir documento", "documento", "primario", 15); b.clicked.connect(self.abrir_doc); h.addWidget(b)
+        b = botao("Abrir pasta", "pasta", tam=15); b.clicked.connect(self.abrir_pasta); h.addWidget(b)
+        h.addStretch()
+        b = botao("Gerar o Word novamente", "refazer", "fantasma"); b.clicked.connect(lambda: self.refazer.emit("documento"))
+        h.addWidget(b)
+        self.bt_perg = botao("Revisar respostas", "salvar", "fantasma")
+        self.bt_perg.clicked.connect(lambda: self.refazer.emit("respondido")); h.addWidget(self.bt_perg)
+        cv.addSpacing(4); cv.addLayout(h)
+        self.v.addWidget(c)
+        self.v.addStretch()
+        self.projeto = None
+
+    def mostrar(self, p: Projeto):
+        self.projeto = p
+        an = p.ler_json("ia/analise_final.json")
+        self.titulo.setText(an["titulo"])
+        self.sub.setText(f"{an['modulo']}  •  {an['rotina']}")
+        arq = p.pasta / "saida" / "abertura.txt"
+        self.texto.setPlainText(arq.read_text(encoding="utf-8") if arq.exists() else texto_abertura(an["abertura"]))
+        self.nome_doc.setText((p.pasta / p.dados.get("documento", "")).name)
+        for chave, n in self.numeros.items():
+            n.setText(str(len(an.get(chave, []))))
+        self.bt_perg.setVisible(bool((p.ler_json("ia/analise_inicial.json") or {}).get("perguntas")))
+
+    def _copiar(self):
+        QGuiApplication.clipboard().setText(self.texto.toPlainText())
+        if self.projeto:
+            (self.projeto.pasta / "saida" / "abertura.txt").write_text(self.texto.toPlainText(), encoding="utf-8")
+        self.copiado.emit()
+
+
+class PaginaVazia(Pagina):
+    novo = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.v.addStretch()
+        ic = QLabel(); ic.setAlignment(Qt.AlignCenter); ICONES.aplicar(ic, "video", "suave", 48)
+        self.v.addWidget(ic)
+        t = rotulo("Nenhum serviço selecionado", "titulo_cartao"); t.setAlignment(Qt.AlignCenter); self.v.addWidget(t)
+        s = rotulo("Escolha um serviço na lista ou comece um novo a partir de um vídeo.", "suave"); s.setAlignment(Qt.AlignCenter)
+        self.v.addWidget(s)
+        h = QHBoxLayout(); b = botao("Novo serviço", "mais", "primario", 15); b.clicked.connect(self.novo)
+        h.addStretch(); h.addWidget(b); h.addStretch(); self.v.addLayout(h)
+        self.v.addStretch()
+
+
+# ====================================================================== configurações
 class DialogoConfig(QDialog):
     def __init__(self, cfg: Config, pai=None):
         super().__init__(pai)
         self.cfg = cfg
         self.setWindowTitle("Configurações")
-        self.setMinimumWidth(560)
-        f = QFormLayout(self)
+        self.setMinimumWidth(620)
+        f = QFormLayout(self); f.setContentsMargins(24, 24, 24, 24); f.setVerticalSpacing(12); f.setHorizontalSpacing(16)
+        self.tema = QComboBox(); self.tema.addItem("Claro", "claro"); self.tema.addItem("Escuro", "escuro")
+        self.tema.setCurrentIndex(max(0, self.tema.findData(cfg.tema)))
+        f.addRow("Tema:", self.tema)
         self.pasta = QLineEdit(cfg.pasta_projetos)
-        bp = QPushButton("…"); bp.clicked.connect(self._escolher_pasta)
+        bp = botao("", "pasta", tam=16); bp.clicked.connect(self._escolher_pasta)
         h = QHBoxLayout(); h.addWidget(self.pasta); h.addWidget(bp)
         f.addRow("Pasta dos serviços:", h)
         self.provedor = QComboBox()
-        self.provedor.addItem("Claude local (Claude Code instalado neste computador)", "claude_local")
+        self.provedor.addItem("Claude local (Claude Code neste computador)", "claude_local")
         self.provedor.addItem("API da Anthropic (em breve)", "claude_api")
         self.provedor.model().item(1).setEnabled(False)
         f.addRow("Inteligência artificial:", self.provedor)
         self.claude = QLineEdit(cfg.caminho_claude)
-        self.claude.setPlaceholderText(f"automático: {cfg.claude() or 'não encontrado no PATH'}")
-        bcp = QPushButton("…"); bcp.clicked.connect(self._escolher_claude)
-        bc = QPushButton("Testar"); bc.clicked.connect(self._testar)
+        self.claude.setPlaceholderText(f"automático: {cfg.claude() or 'não encontrado'}")
+        bcp = botao("", "pasta", tam=16); bcp.clicked.connect(self._escolher_claude)
+        bc = botao("Testar"); bc.clicked.connect(self._testar)
         h = QHBoxLayout(); h.addWidget(self.claude); h.addWidget(bcp); h.addWidget(bc)
         f.addRow("Executável do Claude:", h)
         self.modelo = QLineEdit(cfg.modelo_claude)
@@ -123,10 +690,13 @@ class DialogoConfig(QDialog):
         f.addRow("Transcrição (Whisper):", self.whisper)
         self.timeout = QSpinBox(); self.timeout.setRange(5, 120); self.timeout.setValue(cfg.timeout_ia_min)
         self.timeout.setSuffix(" min")
+        self.timeout.setButtonSymbols(QSpinBox.NoButtons)   # digita ou usa a rolagem do mouse
         f.addRow("Tempo máximo da IA:", self.timeout)
         self.ffmpeg = QLineEdit(cfg.caminho_ffmpeg); self.ffmpeg.setPlaceholderText("automático")
         f.addRow("Executável do ffmpeg:", self.ffmpeg)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb = QDialogButtonBox()
+        ok = botao("Salvar", None, "primario"); bb.addButton(ok, QDialogButtonBox.AcceptRole)
+        bb.addButton(botao("Cancelar"), QDialogButtonBox.RejectRole)
         bb.accepted.connect(self._ok); bb.rejected.connect(self.reject)
         f.addRow(bb)
 
@@ -142,6 +712,7 @@ class DialogoConfig(QDialog):
             self.claude.setText(arq)
 
     def _aplicar(self, cfg: Config):
+        cfg.tema = self.tema.currentData()
         cfg.pasta_projetos = self.pasta.text().strip()
         cfg.provedor_ia = self.provedor.currentData()
         cfg.caminho_claude = self.claude.text().strip()
@@ -165,223 +736,6 @@ class DialogoConfig(QDialog):
         self.accept()
 
 
-# ====================================================================== páginas
-class PaginaNovo(QWidget):
-    criar = Signal(str, str, str)
-
-    def __init__(self):
-        super().__init__()
-        v = QVBoxLayout(self)
-        t = QLabel("Novo serviço"); t.setObjectName("titulo"); v.addWidget(t)
-        s = QLabel("Grave um vídeo mostrando as telas e explicando o que precisa ser feito. "
-                   "O programa transcreve o áudio, captura as telas e prepara a abertura, "
-                   "a especificação em Word e os testes com critérios de aceite.")
-        s.setWordWrap(True); s.setObjectName("sub"); v.addWidget(s)
-        f = QFormLayout()
-        self.video = QLineEdit(); self.video.setPlaceholderText("Selecione o vídeo (.mp4, .mkv, .avi, .mov…)")
-        b = QPushButton("Procurar…"); b.clicked.connect(self._escolher)
-        h = QHBoxLayout(); h.addWidget(self.video); h.addWidget(b)
-        f.addRow("Vídeo:", h)
-        self.nome = QLineEdit(); self.nome.setPlaceholderText("Ex.: Romaneio – Valor Frete obrigatório")
-        f.addRow("Nome do serviço:", self.nome)
-        self.solic = QLineEdit(); self.solic.setPlaceholderText("Quem pediu o serviço")
-        f.addRow("Solicitante:", self.solic)
-        v.addSpacing(10); v.addLayout(f)
-        self.bt = QPushButton("Iniciar"); self.bt.setObjectName("primario")
-        self.bt.clicked.connect(self._iniciar)
-        h = QHBoxLayout(); h.addStretch(); h.addWidget(self.bt); v.addSpacing(10); v.addLayout(h)
-        v.addStretch()
-
-    def _escolher(self):
-        arq, _ = QFileDialog.getOpenFileName(self, "Vídeo do serviço", "",
-                                             "Vídeos (*.mp4 *.mkv *.avi *.mov *.wmv *.webm);;Todos (*.*)")
-        if arq:
-            self.video.setText(arq)
-            if not self.nome.text():
-                self.nome.setText(Path(arq).stem)
-
-    def _iniciar(self):
-        if not Path(self.video.text()).is_file():
-            QMessageBox.warning(self, "Vídeo", "Selecione um arquivo de vídeo válido.")
-            return
-        if not self.nome.text().strip():
-            QMessageBox.warning(self, "Nome", "Informe um nome para o serviço.")
-            return
-        self.criar.emit(self.video.text(), self.nome.text().strip(), self.solic.text().strip())
-
-    def limpar(self):
-        for w in (self.video, self.nome, self.solic):
-            w.clear()
-
-
-class PaginaProjeto(QWidget):
-    continuar = Signal()
-    pausar = Signal()
-    refazer = Signal(str)
-
-    def __init__(self):
-        super().__init__()
-        v = QVBoxLayout(self)
-        self.titulo = QLabel(); self.titulo.setObjectName("titulo"); v.addWidget(self.titulo)
-        self.sub = QLabel(); self.sub.setObjectName("sub"); self.sub.setWordWrap(True); v.addWidget(self.sub)
-        sec = QLabel("Etapas"); sec.setObjectName("secao"); v.addWidget(sec)
-        self.etapas = {}
-        for chave, rot in ETAPAS:
-            l = QLabel(); self.etapas[chave] = (l, rot); v.addWidget(l)
-        v.addSpacing(8)
-        self.msg = QLabel(); self.msg.setWordWrap(True); v.addWidget(self.msg)
-        self.barra = QProgressBar(); self.barra.setTextVisible(False); v.addWidget(self.barra)
-        h = QHBoxLayout()
-        self.bt_cont = QPushButton("Continuar"); self.bt_cont.setObjectName("primario")
-        self.bt_cont.clicked.connect(self.continuar)
-        self.bt_pausa = QPushButton("Pausar"); self.bt_pausa.clicked.connect(self.pausar)
-        self.bt_pasta = QPushButton("Abrir pasta")
-        self.refazer_cb = QComboBox()
-        for chave, rot in ETAPAS[1:]:
-            self.refazer_cb.addItem(rot, chave)
-        self.bt_refazer = QPushButton("Refazer a partir de:")
-        self.bt_refazer.clicked.connect(lambda: self.refazer.emit(self.refazer_cb.currentData()))
-        for w in (self.bt_cont, self.bt_pausa, self.bt_pasta):
-            h.addWidget(w)
-        h.addStretch(); h.addWidget(self.bt_refazer); h.addWidget(self.refazer_cb)
-        v.addLayout(h)
-        v.addStretch()
-        self.projeto = None
-
-    def mostrar(self, p: Projeto, rodando: bool):
-        self.projeto = p
-        self.titulo.setText(p.nome)
-        sol = p.dados.get("solicitante") or "não informado"
-        self.sub.setText(f"Solicitante: {sol}   •   Pasta: {p.pasta}")
-        prox = p.proxima_etapa()
-        erro = p.dados.get("erro")
-        for chave, (l, rot) in self.etapas.items():
-            if p.concluida(chave):
-                l.setText(f"<span style='color:#2E7D32'>✔</span>  {rot}")
-            elif erro and erro["etapa"] == chave:
-                l.setText(f"<span style='color:{V}'>✖</span>  <b>{rot}</b> — erro")
-            elif chave == prox:
-                l.setText(f"<span style='color:{V}'>{'⏳' if rodando else '➜'}</span>  <b>{rot}</b>")
-            else:
-                l.setText(f"<span style='color:#BBB'>○</span>  <span style='color:#999'>{rot}</span>")
-        if not rodando:
-            if erro:
-                self.msg.setText(f"<span style='color:{V}'><b>Parou com erro:</b> {erro['mensagem']}</span><br>"
-                                 "Corrija o problema e clique em Continuar: o que já foi feito não será refeito.")
-            elif prox:
-                self.msg.setText("Progresso salvo. Clique em Continuar para seguir de onde parou.")
-            else:
-                self.msg.setText("Serviço concluído.")
-            self.barra.setRange(0, 1); self.barra.setValue(1 if prox is None else 0)
-        self.bt_cont.setEnabled(not rodando and prox is not None)
-        self.bt_pausa.setEnabled(rodando)
-        self.bt_refazer.setEnabled(not rodando)
-
-    def progresso(self, msg: str, frac: float):
-        self.msg.setText(msg)
-        if frac < 0:
-            self.barra.setRange(0, 0)
-        else:
-            self.barra.setRange(0, 100); self.barra.setValue(int(frac * 100))
-
-
-class PaginaPerguntas(QWidget):
-    salvar = Signal(dict, bool)
-
-    def __init__(self):
-        super().__init__()
-        v = QVBoxLayout(self)
-        t = QLabel("Perguntas antes de gerar"); t.setObjectName("titulo"); v.addWidget(t)
-        s = QLabel("O vídeo deixou estes pontos em aberto. Responda (ou use a sugestão) para que a "
-                   "especificação e os testes fiquem completos. Você pode salvar e continuar depois.")
-        s.setWordWrap(True); s.setObjectName("sub"); v.addWidget(s)
-        self.area = QScrollArea(); self.area.setWidgetResizable(True); self.area.setFrameShape(QFrame.NoFrame)
-        v.addWidget(self.area, 1)
-        h = QHBoxLayout()
-        b1 = QPushButton("Salvar e continuar depois"); b1.clicked.connect(lambda: self._salvar(False))
-        b2 = QPushButton("Gerar documentação"); b2.setObjectName("primario"); b2.clicked.connect(lambda: self._salvar(True))
-        h.addStretch(); h.addWidget(b1); h.addWidget(b2)
-        v.addLayout(h)
-        self.campos: dict[str, QPlainTextEdit] = {}
-
-    def mostrar(self, perguntas: list[dict], respostas: dict):
-        cont = QWidget(); cont.setObjectName("fundo")
-        v = QVBoxLayout(cont)
-        self.campos = {}
-        for q in perguntas:
-            c = QFrame(); c.setObjectName("cartao")
-            cv = QVBoxLayout(c)
-            l = QLabel(f"<b style='color:{V}'>{q['id']}</b>  <b>{q['pergunta']}</b>"); l.setWordWrap(True)
-            m = QLabel(q["motivo"]); m.setWordWrap(True); m.setObjectName("sub")
-            ed = QPlainTextEdit(respostas.get(q["id"], "")); ed.setFixedHeight(60)
-            ed.setPlaceholderText(f"Sugestão: {q['sugestao']}")
-            bs = QPushButton("Usar sugestão"); bs.clicked.connect(lambda _=False, e=ed, s=q["sugestao"]: e.setPlainText(s))
-            hb = QHBoxLayout(); hb.addWidget(ed, 1); hb.addWidget(bs, 0, Qt.AlignTop)
-            cv.addWidget(l); cv.addWidget(m); cv.addLayout(hb)
-            v.addWidget(c)
-            self.campos[q["id"]] = ed
-        v.addStretch()
-        self.area.setWidget(cont)
-
-    def _salvar(self, finalizar: bool):
-        resp = {k: e.toPlainText().strip() for k, e in self.campos.items()}
-        if finalizar and any(not r for r in resp.values()):
-            if QMessageBox.question(self, "Perguntas sem resposta",
-                                    "Há perguntas sem resposta. Nelas será mantida a sugestão. Continuar?") != QMessageBox.Yes:
-                return
-        self.salvar.emit(resp, finalizar)
-
-
-class PaginaResultado(QWidget):
-    refazer = Signal(str)
-
-    def __init__(self):
-        super().__init__()
-        v = QVBoxLayout(self)
-        self.titulo = QLabel(); self.titulo.setObjectName("titulo"); v.addWidget(self.titulo)
-        sec = QLabel("1. Texto de abertura do serviço"); sec.setObjectName("secao"); v.addWidget(sec)
-        s = QLabel("Copie e cole no campo \"Solicitante\" da aba Descrição. Pode ajustar o texto aqui antes de copiar.")
-        s.setObjectName("sub"); s.setWordWrap(True); v.addWidget(s)
-        self.texto = QPlainTextEdit(); self.texto.setMinimumHeight(200)
-        v.addWidget(self.texto)
-        h = QHBoxLayout()
-        self.bt_copiar = QPushButton("Copiar texto"); self.bt_copiar.setObjectName("primario")
-        self.bt_copiar.clicked.connect(self._copiar)
-        h.addWidget(self.bt_copiar); h.addStretch(); v.addLayout(h)
-        sec = QLabel("2. Detalhamento (anexo)"); sec.setObjectName("secao"); v.addWidget(sec)
-        self.info_doc = QLabel(); self.info_doc.setWordWrap(True); v.addWidget(self.info_doc)
-        h = QHBoxLayout()
-        self.bt_doc = QPushButton("Abrir documento Word"); self.bt_doc.setObjectName("primario")
-        self.bt_pasta = QPushButton("Abrir pasta")
-        self.bt_regerar = QPushButton("Gerar o Word novamente")
-        self.bt_regerar.clicked.connect(lambda: self.refazer.emit("documento"))
-        self.bt_perg = QPushButton("Revisar respostas")
-        self.bt_perg.clicked.connect(lambda: self.refazer.emit("respondido"))
-        for w in (self.bt_doc, self.bt_pasta, self.bt_regerar, self.bt_perg):
-            h.addWidget(w)
-        h.addStretch(); v.addLayout(h)
-        v.addStretch()
-        self.projeto = None
-
-    def mostrar(self, p: Projeto):
-        self.projeto = p
-        an = p.ler_json("ia/analise_final.json")
-        self.titulo.setText(an["titulo"])
-        arq = p.pasta / "saida" / "abertura.txt"
-        self.texto.setPlainText(arq.read_text(encoding="utf-8") if arq.exists() else texto_abertura(an["abertura"]))
-        doc = p.pasta / p.dados.get("documento", "")
-        self.info_doc.setText(f"{doc.name}<br><span style='color:#777'>"
-                              f"{len(an['regras'])} regras • {len(an['criterios'])} critérios de aceite • "
-                              f"{len(an['casos_teste'])} casos de teste</span>")
-        self.bt_perg.setVisible(bool((p.ler_json("ia/analise_inicial.json") or {}).get("perguntas")))
-
-    def _copiar(self):
-        QGuiApplication.clipboard().setText(self.texto.toPlainText())
-        if self.projeto:
-            (self.projeto.pasta / "saida" / "abertura.txt").write_text(self.texto.toPlainText(), encoding="utf-8")
-        self.bt_copiar.setText("Copiado ✔")
-
-
 # ====================================================================== janela
 class Janela(QMainWindow):
     def __init__(self):
@@ -390,61 +744,113 @@ class Janela(QMainWindow):
         self.setWindowTitle(f"Gerador de Serviços TID {__version__}")
         if marca.icone().exists():
             self.setWindowIcon(QIcon(str(marca.icone())))
-        self.resize(1150, 760)
+        self.resize(1240, 800)
         self.projeto: Projeto | None = None
         self.thread: QThread | None = None
         self.trab: Trabalhador | None = None
+        tema.T.update(tema.TEMAS.get(self.cfg.tema, tema.TEMAS["claro"]))
 
         raiz = QWidget(); raiz.setObjectName("fundo")
         rv = QVBoxLayout(raiz); rv.setContentsMargins(0, 0, 0, 0); rv.setSpacing(0)
-        topo = QFrame(); topo.setObjectName("topo"); th = QHBoxLayout(topo); th.setContentsMargins(16, 10, 16, 10)
-        logo = QLabel()
-        if marca.logo().exists():
-            logo.setPixmap(QPixmap(str(marca.logo())).scaledToHeight(42, Qt.SmoothTransformation))
-        th.addWidget(logo)
-        nome = QLabel("Gerador de Serviços"); nome.setStyleSheet(f"font-size:14pt;color:{C};margin-left:12px")
-        th.addWidget(nome); th.addStretch()
-        bcfg = QPushButton("Configurações"); bcfg.clicked.connect(self._config); th.addWidget(bcfg)
+
+        # ---- barra superior
+        topo = QFrame(); topo.setObjectName("topo"); topo.setFixedHeight(64)
+        th = QHBoxLayout(topo); th.setContentsMargins(20, 0, 14, 0); th.setSpacing(14)
+        self.logo = QLabel(); th.addWidget(self.logo)
+        div = QFrame(); div.setObjectName("divisor"); div.setFixedHeight(26); th.addWidget(div)
+        th.addWidget(rotulo("Gerador de Serviços", "nome_app"))
+        th.addStretch()
+        self.bt_tema = botao("", None, "icone"); self.bt_tema.clicked.connect(self._alternar_tema)
+        th.addWidget(self.bt_tema)
+        bcfg = botao("", "ajustes", "icone", 18); bcfg.setToolTip("Configurações"); bcfg.clicked.connect(self._config)
+        th.addWidget(bcfg)
         rv.addWidget(topo)
 
-        corpo = QHBoxLayout(); corpo.setContentsMargins(12, 12, 12, 12)
-        esq = QVBoxLayout()
-        bn = QPushButton("+  Novo serviço"); bn.setObjectName("primario"); bn.clicked.connect(self._novo)
-        esq.addWidget(bn)
-        l = QLabel("Serviços salvos"); l.setObjectName("secao"); esq.addWidget(l)
-        self.lista = QListWidget(); self.lista.setFixedWidth(300)
+        corpo = QHBoxLayout(); corpo.setContentsMargins(0, 0, 0, 0); corpo.setSpacing(0)
+        # ---- lateral
+        lat = QFrame(); lat.setObjectName("lateral"); lat.setFixedWidth(300)
+        lv = QVBoxLayout(lat); lv.setContentsMargins(16, 18, 16, 16); lv.setSpacing(12)
+        bn = botao("Novo serviço", "mais", "primario", 16); bn.clicked.connect(self._novo)
+        lv.addWidget(bn)
+        self.busca = QLineEdit(); self.busca.setObjectName("busca"); self.busca.setPlaceholderText("Buscar serviço…")
+        self.busca.setClearButtonEnabled(True)
+        self._acao_busca = self.busca.addAction(QIcon(), QLineEdit.LeadingPosition)
+        self.busca.textChanged.connect(self._filtrar)
+        lv.addWidget(self.busca)
+        lv.addSpacing(4)
+        lv.addWidget(rotulo("SERVIÇOS", "rotulo_secao"))
+        self.lista = QListWidget(); self.lista.setObjectName("servicos")
+        self.lista.setVerticalScrollMode(QListWidget.ScrollPerPixel)
         self.lista.itemClicked.connect(self._selecionar)
-        esq.addWidget(self.lista)
-        corpo.addLayout(esq)
+        lv.addWidget(self.lista, 1)
+        lv.addWidget(rotulo(f"v{__version__}", "fraco"))
+        corpo.addWidget(lat)
 
+        # ---- páginas
         self.paginas = QStackedWidget()
-        self.p_novo = PaginaNovo(); self.p_novo.criar.connect(self._criar)
+        self.p_vazia = PaginaVazia(); self.p_vazia.novo.connect(self._novo)
+        self.p_novo = PaginaNovo(self.cfg); self.p_novo.criar.connect(self._criar)
         self.p_proj = PaginaProjeto()
         self.p_proj.continuar.connect(self._executar)
         self.p_proj.pausar.connect(self._pausar)
         self.p_proj.refazer.connect(self._refazer)
-        self.p_proj.bt_pasta.clicked.connect(lambda: self.projeto and abrir_arquivo(self.projeto.pasta))
+        self.p_proj.abrir_pasta.connect(lambda: self.projeto and abrir_arquivo(self.projeto.pasta))
         self.p_perg = PaginaPerguntas(); self.p_perg.salvar.connect(self._respostas)
         self.p_res = PaginaResultado(); self.p_res.refazer.connect(self._refazer)
-        self.p_res.bt_doc.clicked.connect(lambda: abrir_arquivo(self.projeto.pasta / self.projeto.dados["documento"]))
-        self.p_res.bt_pasta.clicked.connect(lambda: abrir_arquivo(self.projeto.pasta))
-        for p in (self.p_novo, self.p_proj, self.p_perg, self.p_res):
-            w = QWidget(); lw = QVBoxLayout(w); lw.setContentsMargins(20, 6, 20, 6); lw.addWidget(p)
-            self.paginas.addWidget(w)
+        self.p_res.copiado.connect(lambda: self.toast.mostrar("Texto copiado"))
+        self.p_res.abrir_doc.connect(lambda: abrir_arquivo(self.projeto.pasta / self.projeto.dados["documento"]))
+        self.p_res.abrir_pasta.connect(lambda: abrir_arquivo(self.projeto.pasta))
+        for p in (self.p_vazia, self.p_novo, self.p_proj, self.p_perg, self.p_res):
+            self.paginas.addWidget(p)
         corpo.addWidget(self.paginas, 1)
         rv.addLayout(corpo, 1)
         self.setCentralWidget(raiz)
+        self.toast = Toast(raiz)
+
+        self.aplicar_tema(self.cfg.tema)
         self._carregar_lista()
+        self.paginas.setCurrentWidget(self.p_vazia)
+
+    # ---------------------------------------------------------- tema
+    def aplicar_tema(self, nome: str):
+        tema.T.clear(); tema.T.update(tema.TEMAS.get(nome, tema.TEMAS["claro"]))
+        app = QApplication.instance()
+        app.setPalette(tema.paleta_qt(tema.T))
+        app.setStyleSheet(tema.qss(tema.T))
+        escuro = nome == "escuro"
+        if marca.logo(escuro).exists():
+            self.logo.setPixmap(QPixmap(str(marca.logo(escuro))).scaledToHeight(34, Qt.SmoothTransformation))
+        self.bt_tema.setToolTip("Usar tema claro" if escuro else "Usar tema escuro")
+        self.bt_tema.setIcon(tema.icone("sol" if escuro else "lua", tema.T["texto"], 18))
+        self.bt_tema.setIconSize(QSize(18, 18))
+        self._acao_busca.setIcon(tema.icone("busca", tema.T["fraco"], 16))
+        ICONES.atualizar()
+        self.update()
+
+    def _alternar_tema(self):
+        self.cfg.tema = "claro" if self.cfg.tema == "escuro" else "escuro"
+        self.cfg.salvar()
+        self.aplicar_tema(self.cfg.tema)
 
     # ---------------------------------------------------------- lista
     def _carregar_lista(self, selecionar: Path | None = None):
         self.lista.clear()
         for p in Projeto.listar(self.cfg.pasta_projetos):
-            it = QListWidgetItem(f"{p.nome}\n{p.descricao_status()}")
+            it = QListWidgetItem()
             it.setData(Qt.UserRole, str(p.pasta))
+            w = ItemServico(p)
+            it.setSizeHint(QSize(260, w.sizeHint().height()))
             self.lista.addItem(it)
+            self.lista.setItemWidget(it, w)
             if selecionar and Path(selecionar) == p.pasta:
                 self.lista.setCurrentItem(it)
+        self._filtrar(self.busca.text())
+
+    def _filtrar(self, texto: str):
+        t = texto.strip().lower()
+        for i in range(self.lista.count()):
+            it = self.lista.item(i)
+            it.setHidden(bool(t) and t not in self.lista.itemWidget(it).nome.lower())
 
     def _selecionar(self, it: QListWidgetItem):
         if self._rodando():
@@ -457,26 +863,23 @@ class Janela(QMainWindow):
         p = self.projeto
         prox = p.proxima_etapa()
         if prox is None:
-            self.p_res.mostrar(p); self._pagina(self.p_res)
+            self.p_res.mostrar(p); self.paginas.setCurrentWidget(self.p_res)
         elif prox == "respondido":
             an = p.ler_json("ia/analise_inicial.json")
-            self.p_perg.mostrar(an["perguntas"], p.dados.get("respostas", {})); self._pagina(self.p_perg)
+            self.p_perg.mostrar(an["perguntas"], p.dados.get("respostas", {})); self.paginas.setCurrentWidget(self.p_perg)
         else:
-            self.p_proj.mostrar(p, self._rodando()); self._pagina(self.p_proj)
-
-    def _pagina(self, w):
-        self.paginas.setCurrentWidget(w.parentWidget())
+            self.p_proj.mostrar(p, self._rodando()); self.paginas.setCurrentWidget(self.p_proj)
 
     # ---------------------------------------------------------- ações
     def _novo(self):
         if self._rodando():
             QMessageBox.information(self, "Em andamento", "Pause o serviço atual antes de iniciar outro.")
             return
-        self.lista.clearSelection(); self.p_novo.limpar(); self._pagina(self.p_novo)
+        self.lista.clearSelection(); self.p_novo.limpar(); self.paginas.setCurrentWidget(self.p_novo)
 
-    def _criar(self, video, nome, solic):
+    def _criar(self, video_arq, nome, solic):
         try:
-            self.projeto = Projeto.criar(self.cfg.pasta_projetos, nome, video, solic)
+            self.projeto = Projeto.criar(self.cfg.pasta_projetos, nome, video_arq, solic)
         except OSError as e:
             QMessageBox.critical(self, "Erro", f"Não foi possível criar o projeto: {e}")
             return
@@ -490,16 +893,17 @@ class Janela(QMainWindow):
         self.trab = Trabalhador(self.projeto, self.cfg)
         self.trab.moveToThread(self.thread)
         self.thread.started.connect(self.trab.rodar)
-        self.trab.aviso.connect(self.p_proj.progresso)
         self.trab.aviso.connect(lambda *_: self.p_proj.mostrar(self.projeto, True))
+        self.trab.aviso.connect(self.p_proj.progresso)
         self.trab.terminou.connect(self._fim)
         self.p_proj.mostrar(self.projeto, True)
-        self._pagina(self.p_proj)
+        self.p_proj.progresso("Iniciando…", -1)
+        self.paginas.setCurrentWidget(self.p_proj)
         self.thread.start()
 
     def _pausar(self):
         if self.trab:
-            self.p_proj.progresso("Pausando… (a etapa em andamento será descartada)", -1)
+            self.p_proj.progresso("Pausando… a etapa em andamento será descartada.", -1)
             self.trab.pipe.cancelar()
 
     def _fim(self, status: str, msg: str):
@@ -512,6 +916,8 @@ class Janela(QMainWindow):
             mostrar_erro_claude(self, msg)
         elif status == "erro":
             QMessageBox.warning(self, "Erro", f"{msg}\n\nO progresso até aqui foi salvo.")
+        elif status == "ok":
+            self.toast.mostrar("Documentação gerada")
 
     def _respostas(self, resp: dict, finalizar: bool):
         Pipeline(self.projeto, self.cfg).salvar_respostas(resp, finalizar)
@@ -519,7 +925,7 @@ class Janela(QMainWindow):
         if finalizar:
             self._executar()
         else:
-            QMessageBox.information(self, "Salvo", "Respostas salvas. Você pode continuar depois pela lista de serviços.")
+            self.toast.mostrar("Respostas salvas — continue quando quiser")
 
     def _refazer(self, etapa: str):
         if not self.projeto:
@@ -537,6 +943,7 @@ class Janela(QMainWindow):
 
     def _config(self):
         if DialogoConfig(self.cfg, self).exec():
+            self.aplicar_tema(self.cfg.tema)
             self._carregar_lista()
 
     def _rodando(self) -> bool:
@@ -554,6 +961,6 @@ class Janela(QMainWindow):
 
 def main():
     app = QApplication(sys.argv)
-    app.setStyleSheet(ESTILO)
+    app.setStyle("Fusion")          # aparência igual em qualquer Windows, base para o tema
     w = Janela(); w.show()
     sys.exit(app.exec())
