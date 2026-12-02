@@ -5,7 +5,7 @@ Pode ser interrompido a qualquer momento: ao rodar de novo, pula o que já foi c
 from pathlib import Path
 from typing import Callable
 
-from . import documento, transcricao, video
+from . import documento, download, transcricao, video
 from .config import Config
 from .ia import criar_provedor
 from .ia import esquema, prompts
@@ -36,6 +36,18 @@ class Pipeline:
             raise Interrompido("Execução pausada. O progresso foi salvo.")
 
     # ------------------------------------------------------------------ etapas
+    def baixar_video(self):
+        url = self.p.origem_url
+        if not url:
+            raise RuntimeError("Este serviço não tem vídeo nem link de origem.")
+        self.aviso("Conectando ao link do vídeo…", None)
+        arq = download.baixar(
+            url, self.p.sub("video"), self.cfg.ffmpeg(),
+            progresso=lambda f, txt: self.aviso(f"Baixando o vídeo… {txt}", f),
+            cancelado=lambda: self._cancelado)
+        self.p.dados["video"] = str(arq.relative_to(self.p.pasta))
+        self.p.concluir("importado")
+
     def transcrever(self):
         self.aviso("Extraindo o áudio do vídeo…", None)
         audio = video.extrair_audio(self.cfg.ffmpeg(), self.p.video, self.p.pasta / "audio.pcm")
@@ -124,6 +136,7 @@ class Pipeline:
     def executar(self):
         """Roda da próxima etapa pendente até o fim, ou até precisar do usuário."""
         passos = {
+            "importado": self.baixar_video,
             "transcrito": self.transcrever,
             "telas": self.extrair_telas,
             "analisado": self.analisar,

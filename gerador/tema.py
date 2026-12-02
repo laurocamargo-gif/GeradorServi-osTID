@@ -70,6 +70,10 @@ ICONES = {
     "lixeira": '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>'
                '<path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/>'
                '<line x1="14" x2="14" y1="11" y2="17"/>',
+    "link": '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>'
+            '<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+    "monitor": '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/>'
+               '<line x1="12" x2="12" y1="17" y2="21"/>',
     "chevron": '<path d="m6 9 6 6 6-6"/>',
     "relogio": '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
     "usuario": '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
@@ -157,6 +161,13 @@ QFrame#aviso_erro {{ background: {t['erro_suave']}; border: none; border-radius:
 QFrame#aviso_erro QLabel {{ color: {t['erro']}; }}
 QFrame#dropzone {{ background: {t['superficie2']}; border: 2px dashed {t['borda_forte']}; border-radius: 12px; }}
 QFrame#dropzone[ativo="true"] {{ border-color: {t['primaria']}; background: {t['primaria_suave']}; }}
+
+/* seletor de origem (segmentos) */
+QFrame#segmentos {{ background: {t['superficie2']}; border-radius: 10px; }}
+QPushButton#segmento {{ background: transparent; border: none; color: {t['suave']}; padding: 7px 16px; border-radius: 8px; }}
+QPushButton#segmento:hover {{ color: {t['texto']}; }}
+QPushButton#segmento:checked {{ background: {t['superficie']}; color: {t['texto']}; border: 1px solid {t['borda']}; }}
+QFrame#painel_link {{ background: {t['superficie2']}; border: none; border-radius: 12px; }}
 
 /* etiquetas de status */
 QLabel[chip="true"] {{ border-radius: 9px; padding: 2px 9px; font-size: 8.5pt; font-weight: 600; }}

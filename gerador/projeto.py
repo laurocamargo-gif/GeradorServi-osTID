@@ -39,28 +39,53 @@ class Projeto:
         self.dados = dados
 
     # ---------- criação / abertura ----------
-    @classmethod
-    def criar(cls, pasta_base: str, nome: str, video: str, solicitante: str = "") -> "Projeto":
+    @staticmethod
+    def _nova_pasta(pasta_base: str, nome: str) -> Path:
         base = Path(pasta_base)
         base.mkdir(parents=True, exist_ok=True)
-        nome_pasta = f"{datetime.now():%Y-%m-%d %H%M} - {_slug(nome)}"
-        pasta = base / nome_pasta
+        raiz = f"{datetime.now():%Y-%m-%d %H%M} - {_slug(nome)}"
+        pasta, n = base / raiz, 2
+        while pasta.exists():                  # mesmo nome no mesmo minuto
+            pasta, n = base / f"{raiz} ({n})", n + 1
         pasta.mkdir()
         (pasta / "video").mkdir()
-        destino = pasta / "video" / Path(video).name
-        shutil.copy2(video, destino)
-        dados = {
+        return pasta
+
+    @staticmethod
+    def _dados(nome: str, solicitante: str) -> dict:
+        return {
             "versao": 1,
             "nome": nome,
             "solicitante": solicitante,
-            "video": str(destino.relative_to(pasta)),
+            "video": None,
+            "origem_url": None,
             "criado_em": _agora(),
             "atualizado_em": _agora(),
-            "concluidas": ["importado"],
+            "concluidas": [],
             "respostas": {},
             "historico": [{"quando": _agora(), "evento": "Projeto criado"}],
             "erro": None,
         }
+
+    @classmethod
+    def criar(cls, pasta_base: str, nome: str, video: str, solicitante: str = "") -> "Projeto":
+        """Serviço a partir de um arquivo de vídeo do computador (copiado para a pasta)."""
+        pasta = cls._nova_pasta(pasta_base, nome)
+        destino = pasta / "video" / Path(video).name
+        shutil.copy2(video, destino)
+        dados = cls._dados(nome, solicitante)
+        dados["video"] = str(destino.relative_to(pasta))
+        dados["concluidas"] = ["importado"]
+        p = cls(pasta, dados)
+        p.salvar()
+        return p
+
+    @classmethod
+    def criar_de_link(cls, pasta_base: str, nome: str, url: str, solicitante: str = "") -> "Projeto":
+        """Serviço a partir de um link da web. O download é feito pela etapa 'importado'."""
+        pasta = cls._nova_pasta(pasta_base, nome)
+        dados = cls._dados(nome, solicitante)
+        dados["origem_url"] = url.strip()
         p = cls(pasta, dados)
         p.salvar()
         return p
@@ -139,7 +164,13 @@ class Projeto:
 
     @property
     def video(self) -> Path:
+        if not self.dados.get("video"):
+            raise RuntimeError("O vídeo ainda não foi baixado.")
         return self.pasta / self.dados["video"]
+
+    @property
+    def origem_url(self) -> str | None:
+        return self.dados.get("origem_url")
 
     def sub(self, nome: str) -> Path:
         p = self.pasta / nome

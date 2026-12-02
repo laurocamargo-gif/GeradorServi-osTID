@@ -12,10 +12,10 @@ from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
     QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy,
-    QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
+    QButtonGroup, QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
 )
 
-from . import __version__, marca, tema, video
+from . import __version__, download, marca, tema, video
 from .config import Config
 from .documento import texto_abertura
 from .ia import ErroIA, criar_provedor
@@ -292,6 +292,116 @@ class AreaVideo(QFrame):
         self.escolhido.emit(e.mimeData().urls()[0].toLocalFile())
 
 
+class VerificadorLink(QObject):
+    """Busca título/duração/miniatura do link em segundo plano (sem travar a tela)."""
+    pronto = Signal(dict, str)        # (informações, erro)
+
+    def __init__(self, url: str, ffmpeg: str):
+        super().__init__()
+        self.url, self.ffmpeg = url, ffmpeg
+
+    def rodar(self):
+        try:
+            info = download.informacoes(self.url, self.ffmpeg)
+        except download.ErroDownload as e:
+            self.pronto.emit({}, str(e)); return
+        except Exception as e:
+            self.pronto.emit({}, f"Não foi possível verificar o link: {e}"); return
+        if info.get("miniatura"):
+            try:
+                import urllib.request
+                tmp = Path(tempfile.gettempdir()) / "GeradorServicosTID" / "miniatura_link"
+                tmp.parent.mkdir(exist_ok=True)
+                with urllib.request.urlopen(info["miniatura"], timeout=15) as r:
+                    tmp.write_bytes(r.read(5_000_000))
+                info["miniatura_arquivo"] = str(tmp)
+            except Exception:
+                pass
+        self.pronto.emit(info, "")
+
+
+class PainelLink(QFrame):
+    """Campo para colar o link do vídeo, com verificação e prévia."""
+    verificado = Signal(dict)
+
+    def __init__(self, cfg: Config):
+        super().__init__()
+        self.cfg = cfg
+        self.setObjectName("painel_link")
+        self.setMinimumHeight(190)
+        v = QVBoxLayout(self); v.setContentsMargins(22, 20, 22, 20); v.setSpacing(10)
+        cab = QHBoxLayout(); ic = QLabel(); ICONES.aplicar(ic, "link", "destaque", 18); ic.setStyleSheet("background:transparent")
+        cab.addWidget(ic)
+        t = rotulo("Link do vídeo"); t.setStyleSheet("font-weight:600; background:transparent"); cab.addWidget(t); cab.addStretch()
+        v.addLayout(cab)
+        h = QHBoxLayout(); h.setSpacing(8)
+        self.url = QLineEdit(); self.url.setPlaceholderText("Cole aqui o link gerado pela ferramenta de vídeos (https://…)")
+        self.url.setClearButtonEnabled(True)
+        self.url.returnPressed.connect(self.verificar)
+        self.url.textChanged.connect(self._mudou)
+        self.bt = botao("Verificar", None); self.bt.clicked.connect(self.verificar)
+        h.addWidget(self.url, 1); h.addWidget(self.bt)
+        v.addLayout(h)
+        prev = QHBoxLayout(); prev.setSpacing(14)
+        self.img = QLabel(); self.img.setStyleSheet("background:transparent"); self.img.setVisible(False)
+        prev.addWidget(self.img, 0, Qt.AlignTop)
+        self.estado = rotulo("O vídeo será baixado quando você clicar em Iniciar. Funciona com links diretos (.mp4) "
+                             "e com páginas que exibem o vídeo. O link precisa abrir sem login.", "suave", True)
+        self.estado.setStyleSheet("background:transparent")
+        self.estado.setTextFormat(Qt.RichText)
+        prev.addWidget(self.estado, 1)
+        v.addLayout(prev)
+        v.addStretch()
+        self.info: dict = {}
+        self._thread = None
+
+    def _mudou(self):
+        self.info = {}
+        self.img.setVisible(False)
+
+    def verificar(self):
+        url = self.url.text().strip()
+        if not download.link_valido(url):
+            self.estado.setText(f"<span style='color:{tema.T['erro']}'>Informe um link completo, começando com https://</span>")
+            return
+        if self._thread:
+            return
+        self.bt.setEnabled(False); self.bt.setText("Verificando…")
+        self.estado.setText("Verificando o link…")
+        self._thread = QThread()
+        self._trab = VerificadorLink(url, self.cfg.ffmpeg())
+        self._trab.moveToThread(self._thread)
+        self._thread.started.connect(self._trab.rodar)
+        self._trab.pronto.connect(self._resultado)
+        self._thread.start()
+
+    def _resultado(self, info: dict, erro: str):
+        self._thread.quit(); self._thread.wait(); self._thread = None
+        self.bt.setEnabled(True); self.bt.setText("Verificar")
+        if erro:
+            self.info = {}
+            self.img.setVisible(False)
+            import html
+            self.estado.setText(f"<span style='color:{tema.T['erro']}'>{html.escape(erro)}</span>".replace("\n", "<br>"))
+            return
+        self.info = info
+        if info.get("miniatura_arquivo"):
+            px = QPixmap(info["miniatura_arquivo"])
+            if not px.isNull():
+                self.img.setPixmap(px.scaledToHeight(90, Qt.SmoothTransformation)); self.img.setVisible(True)
+        d = info.get("duracao")
+        dur = f"Duração {int(d // 60)}:{int(d % 60):02d}  •  " if d else ""
+        self.estado.setText(f"<span style='color:{tema.T['sucesso']}; font-weight:600'>✓ Vídeo encontrado</span><br>"
+                            f"<b>{__import__('html').escape(info.get('titulo') or 'Sem título')}</b><br>"
+                            f"<span style='color:{tema.T['suave']}'>{dur}será baixado ao clicar em Iniciar</span>")
+        self.verificado.emit(info)
+
+    def limpar(self):
+        self.url.clear(); self.info = {}; self.img.setVisible(False)
+        self.estado.setText("O vídeo será baixado quando você clicar em Iniciar. Funciona com links diretos (.mp4) "
+                            "e com páginas que exibem o vídeo. O link precisa abrir sem login.")
+
+
 class Toast(QLabel):
     def __init__(self, pai):
         super().__init__(pai)
@@ -351,16 +461,31 @@ class Pagina(QWidget):
 
 # ====================================================================== páginas
 class PaginaNovo(Pagina):
-    criar = Signal(str, str, str)
+    criar = Signal(str, str, str, str)    # (origem, nome, solicitante, tipo: arquivo|link)
 
     def __init__(self, cfg: Config):
         super().__init__()
         self.cfg = cfg
-        self.cabecalho("Novo serviço", "Grave um vídeo mostrando as telas e explicando o que precisa ser feito. "
+        self.cabecalho("Novo serviço", "Escolha o vídeo do computador ou informe o link onde ele está hospedado. "
                        "O programa transcreve, captura as telas e prepara a abertura, a especificação e os testes.")
         c, cv = cartao(margem=24)
+        seg = QFrame(); seg.setObjectName("segmentos")
+        sh = QHBoxLayout(seg); sh.setContentsMargins(3, 3, 3, 3); sh.setSpacing(2)
+        self.grupo = QButtonGroup(self)
+        self.bt_arquivo = botao("Arquivo do computador", "monitor", tam=15)
+        self.bt_link = botao("Link da web", "link", tam=15)
+        for i, b in enumerate((self.bt_arquivo, self.bt_link)):
+            b.setObjectName("segmento"); b.setCheckable(True)
+            self.grupo.addButton(b, i); sh.addWidget(b)
+        self.bt_arquivo.setChecked(True)
+        lin = QHBoxLayout(); lin.addWidget(seg); lin.addStretch()
+        cv.addLayout(lin)
+        self.origens = QStackedWidget()
         self.area = AreaVideo(); self.area.escolhido.connect(self._escolher)
-        cv.addWidget(self.area)
+        self.link = PainelLink(cfg); self.link.verificado.connect(self._link_ok)
+        self.origens.addWidget(self.area); self.origens.addWidget(self.link)
+        self.grupo.idClicked.connect(self.origens.setCurrentIndex)
+        cv.addWidget(self.origens)
         g = QGridLayout(); g.setHorizontalSpacing(16); g.setVerticalSpacing(6)
         g.addWidget(rotulo("Nome do serviço", "suave"), 0, 0)
         g.addWidget(rotulo("Solicitante", "suave"), 0, 1)
@@ -398,18 +523,32 @@ class PaginaNovo(Pagina):
         if not self.nome.text():
             self.nome.setText(Path(arq).stem)
 
+    def _link_ok(self, info: dict):
+        if not self.nome.text().strip() and info.get("titulo"):
+            self.nome.setText(info["titulo"][:80])
+
     def _iniciar(self):
-        if not Path(self.area.caminho).is_file():
-            QMessageBox.warning(self, "Vídeo", "Escolha o vídeo do serviço.")
-            return
+        por_link = self.origens.currentWidget() is self.link
+        if por_link:
+            origem = self.link.url.text().strip()
+            if not download.link_valido(origem):
+                QMessageBox.warning(self, "Link", "Informe o link completo do vídeo, começando com https://")
+                self.link.url.setFocus()
+                return
+        else:
+            origem = self.area.caminho
+            if not Path(origem).is_file():
+                QMessageBox.warning(self, "Vídeo", "Escolha o vídeo do serviço.")
+                return
         if not self.nome.text().strip():
             QMessageBox.warning(self, "Nome", "Informe um nome para o serviço.")
             self.nome.setFocus()
             return
-        self.criar.emit(self.area.caminho, self.nome.text().strip(), self.solic.text().strip())
+        self.criar.emit(origem, self.nome.text().strip(), self.solic.text().strip(),
+                        "link" if por_link else "arquivo")
 
     def limpar(self):
-        self.area.limpar(); self.nome.clear(); self.solic.clear()
+        self.area.limpar(); self.link.limpar(); self.nome.clear(); self.solic.clear()
 
 
 class PaginaProjeto(Pagina):
@@ -462,6 +601,9 @@ class PaginaProjeto(Pagina):
     def mostrar(self, p: Projeto, rodando: bool):
         self.titulo.setText(p.nome)
         partes = [f"Solicitante: {p.dados.get('solicitante') or 'não informado'}"]
+        if p.origem_url:
+            from urllib.parse import urlparse
+            partes.append(f"Vídeo via link ({urlparse(p.origem_url).netloc})")
         try:
             partes.append("Criado em " + datetime.fromisoformat(p.dados["criado_em"]).strftime("%d/%m/%Y %H:%M"))
         except (KeyError, ValueError):
@@ -960,9 +1102,12 @@ class Janela(QMainWindow):
             return
         self.lista.clearSelection(); self.p_novo.limpar(); self.paginas.setCurrentWidget(self.p_novo)
 
-    def _criar(self, video_arq, nome, solic):
+    def _criar(self, origem, nome, solic, tipo="arquivo"):
         try:
-            self.projeto = Projeto.criar(self.cfg.pasta_projetos, nome, video_arq, solic)
+            if tipo == "link":
+                self.projeto = Projeto.criar_de_link(self.cfg.pasta_projetos, nome, origem, solic)
+            else:
+                self.projeto = Projeto.criar(self.cfg.pasta_projetos, nome, origem, solic)
         except OSError as e:
             QMessageBox.critical(self, "Erro", f"Não foi possível criar o projeto: {e}")
             return
