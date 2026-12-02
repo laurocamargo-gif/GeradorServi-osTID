@@ -472,15 +472,22 @@ def botao_excluir(sinal) -> QPushButton:
 
 
 class Pagina(QWidget):
-    """Base: conteúdo centralizado com largura máxima, para não esticar em telas largas."""
+    """Base: conteúdo centralizado com largura máxima, para não esticar em telas largas.
 
-    def __init__(self):
+    Com `rolavel=True` (padrão) a página inteira rola quando a janela fica pequena, em vez
+    de espremer os cartões (um título longo em várias linhas comia o espaço do texto de abertura).
+    """
+
+    def __init__(self, rolavel: bool = True):
         super().__init__()
         self.setObjectName("pagina")
-        externo = QHBoxLayout(self); externo.setContentsMargins(36, 28, 36, 28)
+        raiz = QVBoxLayout(self); raiz.setContentsMargins(0, 0, 0, 0)
+        miolo = QWidget(); miolo.setObjectName("pagina")
+        externo = QHBoxLayout(miolo); externo.setContentsMargins(36, 28, 36, 28)
         self.corpo = QWidget(); self.corpo.setObjectName("pagina"); self.corpo.setMaximumWidth(920)
         self.v = QVBoxLayout(self.corpo); self.v.setContentsMargins(0, 0, 0, 0); self.v.setSpacing(16)
         externo.addStretch(); externo.addWidget(self.corpo, 100); externo.addStretch()
+        raiz.addWidget(pagina_rolavel(miolo) if rolavel else miolo)
 
     def cabecalho(self, titulo: str, sub: str = "") -> tuple[QLabel, QLabel]:
         t = rotulo(titulo, "titulo", True); s = rotulo(sub, "subtitulo", True)
@@ -741,7 +748,7 @@ class PaginaPerguntas(Pagina):
     excluir = Signal()
 
     def __init__(self):
-        super().__init__()
+        super().__init__(rolavel=False)       # já tem a lista de perguntas rolável e os botões fixos embaixo
         cab = QHBoxLayout()
         t = rotulo("Perguntas antes de gerar", "titulo"); cab.addWidget(t); cab.addStretch()
         self.contador = chip("", "neutro"); cab.addWidget(self.contador, 0, Qt.AlignVCenter)
