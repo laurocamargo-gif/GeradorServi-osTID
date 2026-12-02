@@ -5,7 +5,7 @@ Pode ser interrompido a qualquer momento: ao rodar de novo, pula o que já foi c
 from pathlib import Path
 from typing import Callable
 
-from . import documento, download, transcricao, video
+from . import chamado, documento, download, transcricao, video
 from .config import Config
 from .ia import criar_provedor
 from .ia import esquema, prompts
@@ -48,7 +48,28 @@ class Pipeline:
         self.p.dados["video"] = str(arq.relative_to(self.p.pasta))
         self.p.concluir("importado")
 
+    def ler_chamado(self):
+        self.aviso("Lendo o histórico do chamado…", None)
+        dados = chamado.extrair(self.p.chamado, None)
+        self.p.gravar_json("chamado.json", {k: v for k, v in dados.items()})
+        (self.p.pasta / "chamado.txt").write_text(chamado.como_texto(dados), encoding="utf-8")
+        self.p.concluir("transcrito")
+
+    def extrair_imagens_chamado(self):
+        from PIL import Image
+        self.aviso("Separando as imagens do chamado…", None)
+        dados = chamado.extrair(self.p.chamado, self.p.sub("telas"))
+        for im in dados["imagens"]:
+            with Image.open(self.p.pasta / "telas" / im["arquivo"]) as pil:
+                video.grade(pil).save(self.p.sub("telas_grade") / im["arquivo"])
+        info = {"tipo": "chamado", "numero": dados["numero"], "nome_arquivo": self.p.chamado.name,
+                "telas": [{**im, "tempo": None} for im in dados["imagens"]]}
+        self.p.gravar_json("video.json", info)
+        self.p.concluir("telas")
+
     def transcrever(self):
+        if self.p.tipo == "chamado":
+            return self.ler_chamado()
         self.aviso("Extraindo o áudio do vídeo…", None)
         audio = video.extrair_audio(self.cfg.ffmpeg(), self.p.video, self.p.pasta / "audio.pcm")
         self._checar()
@@ -64,6 +85,8 @@ class Pipeline:
         self.p.concluir("transcrito")
 
     def extrair_telas(self):
+        if self.p.tipo == "chamado":
+            return self.extrair_imagens_chamado()
         ff = self.cfg.ffmpeg()
         self.aviso("Identificando as mudanças de tela…", None)
         momentos = video.selecionar_momentos(ff, self.p.video)
@@ -79,11 +102,18 @@ class Pipeline:
         self.aviso(f"Verificando {self.ia.nome}…", None)
         self.ia.verificar()
         info = self.p.ler_json("video.json")
-        segs = self.p.ler_json("transcricao.json")
-        prompt = prompts.analise_inicial(self.p.nome, self.p.dados.get("solicitante", ""),
-                                         transcricao.como_texto(segs), info["telas"])
-        self.aviso("O Claude está assistindo às telas e lendo a transcrição. "
-                   "Isso costuma levar de 2 a 6 minutos…", None)
+        if self.p.tipo == "chamado":
+            dados = self.p.ler_json("chamado.json")
+            prompt = prompts.analise_chamado(self.p.nome, self.p.dados.get("solicitante", ""), dados["numero"],
+                                             chamado.como_texto(dados), info["telas"])
+            self.aviso("O Claude está lendo o chamado e as imagens anexadas. "
+                       "Isso costuma levar de 2 a 5 minutos…", None)
+        else:
+            segs = self.p.ler_json("transcricao.json")
+            prompt = prompts.analise_inicial(self.p.nome, self.p.dados.get("solicitante", ""),
+                                             transcricao.como_texto(segs), info["telas"])
+            self.aviso("O Claude está assistindo às telas e lendo a transcrição. "
+                       "Isso costuma levar de 2 a 6 minutos…", None)
         an = self.ia.gerar_json(prompt, esquema.ANALISE, self.p.pasta, self.p.pasta / "ia" / "analise_inicial.log")
         self._ajustar(an)
         self.p.gravar_json("ia/analise_inicial.json", an)

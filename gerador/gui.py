@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QButtonGroup, QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
 )
 
-from . import __version__, download, marca, tema, video
+from . import __version__, chamado, download, marca, tema, video
 from .config import Config
 from .documento import texto_abertura
 from .ia import ErroIA, criar_provedor
@@ -236,6 +236,12 @@ class ItemServico(QWidget):
 class AreaVideo(QFrame):
     """Área de arrastar e soltar o vídeo (ou clicar para escolher)."""
     escolhido = Signal(str)
+    TITULO = "Arraste o vídeo aqui"
+    DICA = "ou clique para escolher  •  MP4, MKV, AVI, MOV, WMV"
+    DIALOGO = "Vídeo do serviço"
+    FILTRO = "Vídeos (*.mp4 *.mkv *.avi *.mov *.wmv *.webm *.m4v);;Todos (*.*)"
+    EXTENSOES = EXT_VIDEO
+    ICONE = "upload"
 
     def __init__(self):
         super().__init__()
@@ -248,7 +254,7 @@ class AreaVideo(QFrame):
         self.t1 = rotulo("Arraste o vídeo aqui"); self.t1.setAlignment(Qt.AlignCenter)
         self.t1.setStyleSheet("font-size:12pt; font-weight:600; background:transparent")
         self.t2 = rotulo("ou clique para escolher  •  MP4, MKV, AVI, MOV, WMV", "suave"); self.t2.setAlignment(Qt.AlignCenter)
-        self.t2.setStyleSheet("background:transparent")
+        self.t2.setStyleSheet("background:transparent"); self.t2.setWordWrap(True)
         for w in (self.img, self.t1, self.t2):
             v.addWidget(w)
         self.limpar()
@@ -256,9 +262,9 @@ class AreaVideo(QFrame):
     def limpar(self):
         self.caminho = ""
         self.img.clear()
-        ICONES.aplicar(self.img, "upload", "suave", 34)
-        self.t1.setText("Arraste o vídeo aqui")
-        self.t2.setText("ou clique para escolher  •  MP4, MKV, AVI, MOV, WMV")
+        ICONES.aplicar(self.img, self.ICONE, "suave", 34)
+        self.t1.setText(self.TITULO)
+        self.t2.setText(self.DICA)
 
     def mostrar(self, caminho: str, miniatura: Path | None, duracao: float | None):
         self.caminho = caminho
@@ -274,14 +280,13 @@ class AreaVideo(QFrame):
         self.style().unpolish(self); self.style().polish(self)
 
     def mousePressEvent(self, _):
-        arq, _ = QFileDialog.getOpenFileName(self, "Vídeo do serviço", "",
-                                             "Vídeos (*.mp4 *.mkv *.avi *.mov *.wmv *.webm *.m4v);;Todos (*.*)")
+        arq, _ = QFileDialog.getOpenFileName(self, self.DIALOGO, "", self.FILTRO)
         if arq:
             self.escolhido.emit(arq)
 
     def dragEnterEvent(self, e):
         urls = e.mimeData().urls()
-        if urls and urls[0].toLocalFile().lower().endswith(EXT_VIDEO):
+        if urls and urls[0].toLocalFile().lower().endswith(self.EXTENSOES):
             e.acceptProposedAction(); self._ativo(True)
 
     def dragLeaveEvent(self, _):
@@ -290,6 +295,32 @@ class AreaVideo(QFrame):
     def dropEvent(self, e):
         self._ativo(False)
         self.escolhido.emit(e.mimeData().urls()[0].toLocalFile())
+
+
+class AreaChamado(AreaVideo):
+    """Área para o arquivo de chamado exportado pela equipe de solicitações."""
+    TITULO = "Arraste o arquivo do chamado aqui"
+    DICA = "ou clique para escolher  •  arquivo .txt exportado do sistema de chamados"
+    DIALOGO = "Arquivo do chamado"
+    FILTRO = "Chamados (*.txt);;Todos (*.*)"
+    EXTENSOES = (".txt",)
+    ICONE = "chamado"
+
+    def mostrar_chamado(self, caminho: str, dados: dict | None, erro: str = ""):
+        import html as _html
+        self.caminho = caminho if dados else ""
+        self.img.clear()
+        ICONES.aplicar(self.img, "chamado", "erro" if erro else "destaque", 34)
+        self.t1.setText(Path(caminho).name)
+        if erro:
+            self.t2.setText(f"<span style='color:{tema.T['erro']}'>{_html.escape(erro)}</span>")
+            return
+        c = dados["campos"]
+        linhas = [f"<b>{_html.escape(chamado.resumo(dados))}</b>"]
+        if c.get("caminho"):
+            linhas.append(_html.escape(c["caminho"]))
+        linhas.append(f"<span style='color:{tema.T['fraco']}'>clique para trocar</span>")
+        self.t2.setText("<br>".join(linhas))
 
 
 class VerificadorLink(QObject):
@@ -466,15 +497,16 @@ class PaginaNovo(Pagina):
     def __init__(self, cfg: Config):
         super().__init__()
         self.cfg = cfg
-        self.cabecalho("Novo serviço", "Escolha o vídeo do computador ou informe o link onde ele está hospedado. "
-                       "O programa transcreve, captura as telas e prepara a abertura, a especificação e os testes.")
+        self.cabecalho("Novo serviço", "Escolha a fonte do serviço: um vídeo do computador, o link de um vídeo ou o "
+                       "arquivo do chamado. O programa prepara a abertura, a especificação e os testes.")
         c, cv = cartao(margem=24)
         seg = QFrame(); seg.setObjectName("segmentos")
         sh = QHBoxLayout(seg); sh.setContentsMargins(3, 3, 3, 3); sh.setSpacing(2)
         self.grupo = QButtonGroup(self)
         self.bt_arquivo = botao("Arquivo do computador", "monitor", tam=15)
         self.bt_link = botao("Link da web", "link", tam=15)
-        for i, b in enumerate((self.bt_arquivo, self.bt_link)):
+        self.bt_chamado = botao("Chamado (arquivo)", "chamado", tam=15)
+        for i, b in enumerate((self.bt_arquivo, self.bt_link, self.bt_chamado)):
             b.setObjectName("segmento"); b.setCheckable(True)
             self.grupo.addButton(b, i); sh.addWidget(b)
         self.bt_arquivo.setChecked(True)
@@ -483,7 +515,8 @@ class PaginaNovo(Pagina):
         self.origens = QStackedWidget()
         self.area = AreaVideo(); self.area.escolhido.connect(self._escolher)
         self.link = PainelLink(cfg); self.link.verificado.connect(self._link_ok)
-        self.origens.addWidget(self.area); self.origens.addWidget(self.link)
+        self.area_chamado = AreaChamado(); self.area_chamado.escolhido.connect(self._escolher_chamado)
+        self.origens.addWidget(self.area); self.origens.addWidget(self.link); self.origens.addWidget(self.area_chamado)
         self.grupo.idClicked.connect(self.origens.setCurrentIndex)
         cv.addWidget(self.origens)
         g = QGridLayout(); g.setHorizontalSpacing(16); g.setVerticalSpacing(6)
@@ -502,11 +535,13 @@ class PaginaNovo(Pagina):
 
         dica, dv = cartao("cartao_suave", 18)
         cab = QHBoxLayout(); ic = QLabel(); ICONES.aplicar(ic, "ideia", "destaque", 18)
-        cab.addWidget(ic); cab.addWidget(rotulo("Dicas para um bom vídeo", "titulo_cartao")); cab.addStretch()
+        self.dica_titulo = rotulo("", "titulo_cartao")
+        cab.addWidget(ic); cab.addWidget(self.dica_titulo); cab.addStretch()
         dv.addLayout(cab)
-        dv.addWidget(rotulo("•  Fale o caminho dos menus enquanto navega e diga o nome do campo ou botão envolvido.\n"
-                            "•  Explique como funciona hoje, como deve ficar e as exceções que conhecer.\n"
-                            "•  Grave em boa resolução, com a janela do sistema bem visível.", "suave", True))
+        self.dica_texto = rotulo("", "suave", True)
+        dv.addWidget(self.dica_texto)
+        self.grupo.idClicked.connect(self._dicas)
+        self._dicas(0)
         self.v.addWidget(dica)
         self.v.addStretch()
 
@@ -522,14 +557,61 @@ class PaginaNovo(Pagina):
         self.area.mostrar(arq, video.miniatura(self.cfg.ffmpeg(), Path(arq), tmp), dur)
         if not self.nome.text():
             self.nome.setText(Path(arq).stem)
+            self.nome.setCursorPosition(0)
+
+    DICAS = {
+        0: ("Dicas para um bom vídeo",
+            "•  Fale o caminho dos menus enquanto navega e diga o nome do campo ou botão envolvido.\n"
+            "•  Explique como funciona hoje, como deve ficar e as exceções que conhecer.\n"
+            "•  Grave em boa resolução, com a janela do sistema bem visível."),
+        1: ("Dicas para usar um link",
+            "•  O link precisa abrir o vídeo sem login.\n"
+            "•  Clique em Verificar para conferir título e duração antes de iniciar.\n"
+            "•  Na TID Mídia, use \"Copiar endereço do vídeo\" (botão direito sobre o vídeo)."),
+        2: ("Sobre o arquivo do chamado",
+            "•  Use o arquivo .txt exportado do sistema de chamados, sem alterar o conteúdo.\n"
+            "•  O programa lê todas as mensagens, os comentários internos e as imagens anexadas.\n"
+            "•  O que foi combinado com o cliente no chamado vira decisão registrada no documento."),
+    }
+
+    def _dicas(self, i: int):
+        t, txt = self.DICAS[i]
+        self.dica_titulo.setText(t); self.dica_texto.setText(txt)
+
+    def _escolher_chamado(self, arq: str):
+        if not Path(arq).is_file():
+            return
+        try:
+            dados = chamado.extrair(Path(arq), None)
+        except chamado.ErroChamado as e:
+            self.area_chamado.mostrar_chamado(arq, None, str(e)); return
+        except Exception as e:
+            self.area_chamado.mostrar_chamado(arq, None, f"Não foi possível ler o arquivo: {e}"); return
+        self.area_chamado.mostrar_chamado(arq, dados)
+        c = dados["campos"]
+        if not self.nome.text().strip():
+            base = f"Chamado {dados['numero']}" if dados["numero"] else "Chamado"
+            nome = f"{base} – {c['proposito']}" if c.get("proposito") else base
+            if len(nome) > 90:                       # corta na última palavra inteira
+                nome = nome[:90].rsplit(" ", 1)[0].rstrip(" ,;–-") + "…"
+            self.nome.setText(nome)
+            self.nome.setCursorPosition(0)
+        if not self.solic.text().strip() and c.get("solicitante"):
+            self.solic.setText(c["solicitante"])
 
     def _link_ok(self, info: dict):
         if not self.nome.text().strip() and info.get("titulo"):
             self.nome.setText(info["titulo"][:80])
 
     def _iniciar(self):
-        por_link = self.origens.currentWidget() is self.link
-        if por_link:
+        atual = self.origens.currentWidget()
+        por_link = atual is self.link
+        if atual is self.area_chamado:
+            origem = self.area_chamado.caminho
+            if not Path(origem).is_file():
+                QMessageBox.warning(self, "Chamado", "Escolha um arquivo de chamado válido.")
+                return
+        elif por_link:
             origem = self.link.url.text().strip()
             if not download.link_valido(origem):
                 QMessageBox.warning(self, "Link", "Informe o link completo do vídeo, começando com https://")
@@ -544,11 +626,12 @@ class PaginaNovo(Pagina):
             QMessageBox.warning(self, "Nome", "Informe um nome para o serviço.")
             self.nome.setFocus()
             return
-        self.criar.emit(origem, self.nome.text().strip(), self.solic.text().strip(),
-                        "link" if por_link else "arquivo")
+        tipo = "chamado" if atual is self.area_chamado else ("link" if por_link else "arquivo")
+        self.criar.emit(origem, self.nome.text().strip(), self.solic.text().strip(), tipo)
 
     def limpar(self):
-        self.area.limpar(); self.link.limpar(); self.nome.clear(); self.solic.clear()
+        self.area.limpar(); self.link.limpar(); self.area_chamado.limpar(); self.nome.clear(); self.solic.clear()
+        self.bt_arquivo.setChecked(True); self.origens.setCurrentIndex(0); self._dicas(0)
 
 
 class PaginaProjeto(Pagina):
@@ -604,6 +687,8 @@ class PaginaProjeto(Pagina):
         if p.origem_url:
             from urllib.parse import urlparse
             partes.append(f"Vídeo via link ({urlparse(p.origem_url).netloc})")
+        if p.tipo == "chamado":
+            partes.append(f"Fonte: arquivo do chamado ({p.chamado.name})")
         try:
             partes.append("Criado em " + datetime.fromisoformat(p.dados["criado_em"]).strftime("%d/%m/%Y %H:%M"))
         except (KeyError, ValueError):
@@ -612,7 +697,11 @@ class PaginaProjeto(Pagina):
         prox = p.proxima_etapa()
         erro = p.dados.get("erro")
         estados = []
-        for chave, rot in ETAPAS:
+        self.refazer_cb.clear()
+        for chave, _ in ETAPAS[1:]:
+            self.refazer_cb.addItem(p.rotulo(chave), chave)
+        for chave, _ in ETAPAS:
+            rot = p.rotulo(chave)
             if p.concluida(chave):
                 estados.append((rot, "feito"))
             elif erro and erro["etapa"] == chave and not rodando:
@@ -1104,7 +1193,9 @@ class Janela(QMainWindow):
 
     def _criar(self, origem, nome, solic, tipo="arquivo"):
         try:
-            if tipo == "link":
+            if tipo == "chamado":
+                self.projeto = Projeto.criar_de_chamado(self.cfg.pasta_projetos, nome, origem, solic)
+            elif tipo == "link":
                 self.projeto = Projeto.criar_de_link(self.cfg.pasta_projetos, nome, origem, solic)
             else:
                 self.projeto = Projeto.criar(self.cfg.pasta_projetos, nome, origem, solic)

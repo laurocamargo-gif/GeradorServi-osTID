@@ -81,6 +81,21 @@ class Projeto:
         return p
 
     @classmethod
+    def criar_de_chamado(cls, pasta_base: str, nome: str, arquivo: str, solicitante: str = "") -> "Projeto":
+        """Serviço a partir do arquivo de chamado (base64 do histórico em HTML)."""
+        pasta = cls._nova_pasta(pasta_base, nome)
+        (pasta / "video").rmdir()
+        (pasta / "chamado").mkdir()
+        destino = pasta / "chamado" / Path(arquivo).name
+        shutil.copy2(arquivo, destino)
+        dados = cls._dados(nome, solicitante)
+        dados["origem_chamado"] = str(destino.relative_to(pasta))
+        dados["concluidas"] = ["importado"]
+        p = cls(pasta, dados)
+        p.salvar()
+        return p
+
+    @classmethod
     def criar_de_link(cls, pasta_base: str, nome: str, url: str, solicitante: str = "") -> "Projeto":
         """Serviço a partir de um link da web. O download é feito pela etapa 'importado'."""
         pasta = cls._nova_pasta(pasta_base, nome)
@@ -171,6 +186,26 @@ class Projeto:
     @property
     def origem_url(self) -> str | None:
         return self.dados.get("origem_url")
+
+    @property
+    def chamado(self) -> Path | None:
+        rel = self.dados.get("origem_chamado")
+        return self.pasta / rel if rel else None
+
+    @property
+    def tipo(self) -> str:
+        """video (arquivo), link ou chamado."""
+        if self.dados.get("origem_chamado"):
+            return "chamado"
+        return "link" if self.dados.get("origem_url") else "video"
+
+    def rotulo(self, etapa: str) -> str:
+        if self.tipo == "chamado":
+            especiais = {"importado": "Chamado importado", "transcrito": "Histórico do chamado lido",
+                         "telas": "Imagens do chamado extraídas"}
+            if etapa in especiais:
+                return especiais[etapa]
+        return dict(ETAPAS)[etapa]
 
     def sub(self, nome: str) -> Path:
         p = self.pasta / nome

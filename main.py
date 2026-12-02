@@ -1,7 +1,7 @@
 """Ponto de entrada do Gerador de Serviços TID.
 
     python main.py                       abre a interface
-    python main.py --cli VIDEO|LINK NOME [SOLICITANTE]   roda sem interface (para testes)
+    python main.py --cli VIDEO|LINK|CHAMADO.txt NOME [SOLICITANTE]   roda sem interface (para testes)
     python main.py --cli --continuar PASTA          continua um projeto salvo
 """
 import sys
@@ -20,6 +20,8 @@ def cli(args: list[str]) -> int:
         sol = args[2] if len(args) > 2 else ""
         if origem.startswith(("http://", "https://")):
             p = Projeto.criar_de_link(cfg.pasta_projetos, nome, origem, sol)
+        elif origem.lower().endswith(".txt"):          # arquivo de chamado (base64 do histórico)
+            p = Projeto.criar_de_chamado(cfg.pasta_projetos, nome, origem, sol)
         else:
             p = Projeto.criar(cfg.pasta_projetos, nome, origem, sol)
     print(f"Projeto: {p.pasta}")
