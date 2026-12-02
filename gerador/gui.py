@@ -457,9 +457,16 @@ class Toast(QLabel):
         self.anim.start()
 
 
+def definir_titulo(rot: QLabel, texto: str):
+    """Títulos longos (comuns em chamados) ficam menores para não ocupar meia tela."""
+    rot.setText(texto)
+    tam = 20 if len(texto) <= 60 else (17 if len(texto) <= 110 else 15)
+    rot.setStyleSheet(f"font-size: {tam}pt;")
+
+
 def pagina_rolavel(conteudo: QWidget) -> QScrollArea:
     s = QScrollArea(); s.setWidgetResizable(True); s.setFrameShape(QFrame.NoFrame)
-    s.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+    s.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)   # nunca cortar conteúdo
     s.setWidget(conteudo)
     return s
 
@@ -683,13 +690,15 @@ class PaginaProjeto(Pagina):
             self.refazer_cb.addItem(rot, chave)
         self.bt_refazer = botao("Refazer a partir de", "refazer", "fantasma")
         self.bt_refazer.clicked.connect(lambda: self.refazer.emit(self.refazer_cb.currentData()))
-        h.addWidget(self.bt_refazer); h.addWidget(self.refazer_cb)
         cv.addSpacing(4); cv.addLayout(h)
+        h2 = QHBoxLayout(); h2.setSpacing(8)
+        h2.addStretch(); h2.addWidget(self.bt_refazer); h2.addWidget(self.refazer_cb)
+        cv.addLayout(h2)
         self.v.addWidget(c)
         self.v.addStretch()
 
     def mostrar(self, p: Projeto, rodando: bool):
-        self.titulo.setText(p.nome)
+        definir_titulo(self.titulo, p.nome)
         partes = [f"Solicitante: {p.dados.get('solicitante') or 'não informado'}"]
         if p.origem_url:
             from urllib.parse import urlparse
@@ -772,7 +781,7 @@ class PaginaPerguntas(Pagina):
         while self.lv.count():
             w = self.lv.takeAt(0).widget()
             if w:
-                w.deleteLater()
+                w.hide(); w.setParent(None); w.deleteLater()
         self.campos = {}
         for q in perguntas:
             c, cv = cartao(margem=18)
@@ -850,6 +859,13 @@ class PaginaResultado(Pagina):
         tv.addWidget(rotulo("Especificação (Word)", "titulo_cartao"))
         self.nome_doc = rotulo("", "suave", True); tv.addWidget(self.nome_doc)
         h.addLayout(tv, 1)
+        acoes = QVBoxLayout(); acoes.setSpacing(0)
+        b = botao("Gerar o Word novamente", "refazer", "fantasma"); b.clicked.connect(lambda: self.refazer.emit("documento"))
+        acoes.addWidget(b, 0, Qt.AlignRight)
+        self.bt_perg = botao("Revisar respostas", "salvar", "fantasma")
+        self.bt_perg.clicked.connect(lambda: self.refazer.emit("respondido"))
+        acoes.addWidget(self.bt_perg, 0, Qt.AlignRight)
+        h.addLayout(acoes)
         cv.addLayout(h)
         g = QHBoxLayout(); g.setSpacing(12)
         self.numeros = {}
@@ -864,10 +880,6 @@ class PaginaResultado(Pagina):
         b = botao("Abrir documento", "documento", "primario", 15); b.clicked.connect(self.abrir_doc); h.addWidget(b)
         b = botao("Abrir pasta", "pasta", tam=15); b.clicked.connect(self.abrir_pasta); h.addWidget(b)
         h.addStretch()
-        b = botao("Gerar o Word novamente", "refazer", "fantasma"); b.clicked.connect(lambda: self.refazer.emit("documento"))
-        h.addWidget(b)
-        self.bt_perg = botao("Revisar respostas", "salvar", "fantasma")
-        self.bt_perg.clicked.connect(lambda: self.refazer.emit("respondido")); h.addWidget(self.bt_perg)
         cv.addSpacing(4); cv.addLayout(h)
         self.v.addWidget(c)
         self.v.addStretch()
@@ -876,7 +888,7 @@ class PaginaResultado(Pagina):
     def mostrar(self, p: Projeto):
         self.projeto = p
         an = p.ler_json("ia/analise_final.json")
-        self.titulo.setText(an["titulo"])
+        definir_titulo(self.titulo, an["titulo"])
         self.sub.setText(f"{an['modulo']}  •  {an['rotina']}")
         arq = p.pasta / "saida" / "abertura.txt"
         self.texto.setPlainText(arq.read_text(encoding="utf-8") if arq.exists() else texto_abertura(an["abertura"]))
@@ -901,7 +913,7 @@ class PaginaVazia(Pagina):
         ic = QLabel(); ic.setAlignment(Qt.AlignCenter); ICONES.aplicar(ic, "video", "suave", 48)
         self.v.addWidget(ic)
         t = rotulo("Nenhum serviço selecionado", "titulo_cartao"); t.setAlignment(Qt.AlignCenter); self.v.addWidget(t)
-        s = rotulo("Escolha um serviço na lista ou comece um novo a partir de um vídeo.", "suave"); s.setAlignment(Qt.AlignCenter)
+        s = rotulo("Escolha um serviço na lista ou comece um novo a partir de um vídeo, de um link ou de um chamado.", "suave"); s.setAlignment(Qt.AlignCenter)
         self.v.addWidget(s)
         h = QHBoxLayout(); b = botao("Novo serviço", "mais", "primario", 15); b.clicked.connect(self.novo)
         h.addStretch(); h.addWidget(b); h.addStretch(); self.v.addLayout(h)
@@ -1000,6 +1012,7 @@ class Janela(QMainWindow):
         if marca.icone().exists():
             self.setWindowIcon(QIcon(str(marca.icone())))
         self.resize(1240, 800)
+        self.setMinimumSize(1100, 660)         # abaixo disso os botões das telas não cabem
         self.projeto: Projeto | None = None
         self.thread: QThread | None = None
         self.trab: Trabalhador | None = None
