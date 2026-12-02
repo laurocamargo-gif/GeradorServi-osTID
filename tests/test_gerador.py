@@ -129,3 +129,15 @@ def test_localiza_claude_fora_do_path(tmp_path, monkeypatch):
     exe.parent.mkdir(parents=True)
     exe.write_text("")
     assert config.localizar_claude() == str(exe)
+
+
+def test_excluir_servico(tmp_path, video_sintetico, monkeypatch):
+    enviados = []
+    import send2trash
+    monkeypatch.setattr(send2trash, "send2trash", lambda caminho: enviados.append(caminho))
+    base = str(tmp_path / "proj")
+    p = Projeto.criar(base, "Apagar", str(video_sintetico))
+    p.excluir()                                       # padrão: vai para a Lixeira
+    assert enviados == [str(p.pasta)]
+    p.excluir(definitivo=True)
+    assert not p.pasta.exists() and Projeto.listar(base) == []

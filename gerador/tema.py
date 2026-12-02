@@ -67,6 +67,9 @@ ICONES = {
     "seta": '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
     "alerta": '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/>'
               '<line x1="12" x2="12.01" y1="16" y2="16"/>',
+    "lixeira": '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>'
+               '<path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/>'
+               '<line x1="14" x2="14" y1="11" y2="17"/>',
     "chevron": '<path d="m6 9 6 6 6-6"/>',
     "relogio": '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
     "usuario": '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
@@ -171,10 +174,17 @@ QPushButton:disabled {{ color: {t['fraco']}; border-color: {t['borda']}; backgro
 QPushButton#primario {{ background: {t['primaria']}; color: {t['primaria_texto']}; border: none; }}
 QPushButton#primario:hover {{ background: {t['primaria_hover']}; }}
 QPushButton#primario:disabled {{ background: {t['borda']}; color: {t['fraco']}; }}
+QPushButton#perigo {{ background: {t['erro']}; color: #FFFFFF; border: none; }}
+QPushButton#perigo:hover {{ background: {t['primaria_hover']}; }}
 QPushButton#fantasma {{ background: transparent; border: none; color: {t['suave']}; padding: 8px 10px; }}
 QPushButton#fantasma:hover {{ background: {t['superficie2']}; color: {t['texto']}; }}
 QPushButton#icone {{ background: transparent; border: none; padding: 8px; border-radius: 8px; }}
 QPushButton#icone:hover {{ background: {t['superficie2']}; }}
+
+QMenu {{ background: {t['superficie']}; border: 1px solid {t['borda']}; border-radius: 10px; padding: 6px; }}
+QMenu::item {{ padding: 8px 18px 8px 12px; border-radius: 6px; }}
+QMenu::item:selected {{ background: {t['superficie2']}; }}
+QMenu::separator {{ height: 1px; background: {t['borda']}; margin: 4px 6px; }}
 
 /* campos */
 QLineEdit, QPlainTextEdit, QComboBox, QSpinBox {{ background: {t['superficie']}; border: 1px solid {t['borda_forte']};

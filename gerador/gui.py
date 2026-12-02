@@ -11,7 +11,7 @@ from PySide6.QtGui import QColor, QDesktopServices, QFont, QGuiApplication, QIco
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
     QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-    QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy,
+    QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy,
     QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
 )
 
@@ -323,6 +323,13 @@ def pagina_rolavel(conteudo: QWidget) -> QScrollArea:
     return s
 
 
+def botao_excluir(sinal) -> QPushButton:
+    b = botao("", "lixeira", "icone", 18)
+    b.setToolTip("Excluir serviço")
+    b.clicked.connect(sinal)
+    return b
+
+
 class Pagina(QWidget):
     """Base: conteúdo centralizado com largura máxima, para não esticar em telas largas."""
 
@@ -410,10 +417,15 @@ class PaginaProjeto(Pagina):
     pausar = Signal()
     refazer = Signal(str)
     abrir_pasta = Signal()
+    excluir = Signal()
 
     def __init__(self):
         super().__init__()
-        self.titulo, self.sub = self.cabecalho("", "")
+        cab = QHBoxLayout()
+        self.titulo = rotulo("", "titulo", True); cab.addWidget(self.titulo, 1)
+        self.bt_excluir = botao_excluir(self.excluir); cab.addWidget(self.bt_excluir, 0, Qt.AlignVCenter)
+        self.v.addLayout(cab)
+        self.sub = rotulo("", "subtitulo", True); self.v.addWidget(self.sub)
         c, cv = cartao(margem=24)
         topo = QHBoxLayout()
         topo.addWidget(rotulo("Progresso", "titulo_cartao")); topo.addStretch()
@@ -482,6 +494,7 @@ class PaginaProjeto(Pagina):
         self.bt_cont.setEnabled(not rodando and prox is not None)
         self.bt_pausa.setEnabled(rodando)
         self.bt_refazer.setEnabled(not rodando); self.refazer_cb.setEnabled(not rodando)
+        self.bt_excluir.setEnabled(not rodando)
 
     def progresso(self, msg: str, frac: float):
         self.msg.setText(msg)
@@ -494,12 +507,14 @@ class PaginaProjeto(Pagina):
 
 class PaginaPerguntas(Pagina):
     salvar = Signal(dict, bool)
+    excluir = Signal()
 
     def __init__(self):
         super().__init__()
         cab = QHBoxLayout()
         t = rotulo("Perguntas antes de gerar", "titulo"); cab.addWidget(t); cab.addStretch()
         self.contador = chip("", "neutro"); cab.addWidget(self.contador, 0, Qt.AlignVCenter)
+        cab.addWidget(botao_excluir(self.excluir), 0, Qt.AlignVCenter)
         self.v.addLayout(cab)
         self.v.addWidget(rotulo("O vídeo deixou estes pontos em aberto. Responda ou use a sugestão, para que a "
                                 "especificação e os testes fiquem completos. Você pode salvar e continuar depois.",
@@ -566,12 +581,14 @@ class PaginaResultado(Pagina):
     copiado = Signal()
     abrir_doc = Signal()
     abrir_pasta = Signal()
+    excluir = Signal()
 
     def __init__(self):
         super().__init__()
         cab = QHBoxLayout()
         self.titulo = rotulo("", "titulo", True); cab.addWidget(self.titulo, 1)
         cab.addWidget(chip("Concluído", "ok"), 0, Qt.AlignVCenter)
+        cab.addWidget(botao_excluir(self.excluir), 0, Qt.AlignVCenter)
         self.v.addLayout(cab)
         self.sub = rotulo("", "subtitulo", True); self.v.addWidget(self.sub)
 
@@ -782,6 +799,8 @@ class Janela(QMainWindow):
         self.lista = QListWidget(); self.lista.setObjectName("servicos")
         self.lista.setVerticalScrollMode(QListWidget.ScrollPerPixel)
         self.lista.itemClicked.connect(self._selecionar)
+        self.lista.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.lista.customContextMenuRequested.connect(self._menu_lista)
         lv.addWidget(self.lista, 1)
         lv.addWidget(rotulo(f"v{__version__}", "fraco"))
         corpo.addWidget(lat)
@@ -795,11 +814,14 @@ class Janela(QMainWindow):
         self.p_proj.pausar.connect(self._pausar)
         self.p_proj.refazer.connect(self._refazer)
         self.p_proj.abrir_pasta.connect(lambda: self.projeto and abrir_arquivo(self.projeto.pasta))
+        self.p_proj.excluir.connect(lambda: self._excluir())
         self.p_perg = PaginaPerguntas(); self.p_perg.salvar.connect(self._respostas)
+        self.p_perg.excluir.connect(lambda: self._excluir())
         self.p_res = PaginaResultado(); self.p_res.refazer.connect(self._refazer)
         self.p_res.copiado.connect(lambda: self.toast.mostrar("Texto copiado"))
         self.p_res.abrir_doc.connect(lambda: abrir_arquivo(self.projeto.pasta / self.projeto.dados["documento"]))
         self.p_res.abrir_pasta.connect(lambda: abrir_arquivo(self.projeto.pasta))
+        self.p_res.excluir.connect(lambda: self._excluir())
         for p in (self.p_vazia, self.p_novo, self.p_proj, self.p_perg, self.p_res):
             self.paginas.addWidget(p)
         corpo.addWidget(self.paginas, 1)
@@ -869,6 +891,67 @@ class Janela(QMainWindow):
             self.p_perg.mostrar(an["perguntas"], p.dados.get("respostas", {})); self.paginas.setCurrentWidget(self.p_perg)
         else:
             self.p_proj.mostrar(p, self._rodando()); self.paginas.setCurrentWidget(self.p_proj)
+
+    def _menu_lista(self, pos):
+        it = self.lista.itemAt(pos)
+        if not it:
+            return
+        pasta = Path(it.data(Qt.UserRole))
+        m = QMenu(self)
+        a_abrir = m.addAction(tema.icone("pasta", tema.T["texto"], 16), "Abrir pasta")
+        m.addSeparator()
+        a_excluir = m.addAction(tema.icone("lixeira", tema.T["erro"], 16), "Excluir serviço")
+        esc = m.exec(self.lista.viewport().mapToGlobal(pos))
+        if esc is a_abrir:
+            abrir_arquivo(pasta)
+        elif esc is a_excluir:
+            self._excluir(pasta)
+
+    def _excluir(self, pasta: Path | None = None):
+        pasta = Path(pasta) if pasta else (self.projeto.pasta if self.projeto else None)
+        if pasta is None:
+            return
+        if self._rodando() and self.projeto and self.projeto.pasta == pasta:
+            QMessageBox.information(self, "Em andamento", "Pause o serviço antes de excluí-lo.")
+            return
+        try:
+            alvo = Projeto.abrir(pasta)
+        except (OSError, ValueError):
+            self._carregar_lista()
+            return
+        caixa = QMessageBox(self)
+        caixa.setIcon(QMessageBox.Warning)
+        caixa.setWindowTitle("Excluir serviço")
+        caixa.setText(f"Excluir o serviço \"{alvo.nome}\"?")
+        caixa.setInformativeText("A pasta do serviço (vídeo, telas e documentos) será enviada para a "
+                                 "Lixeira do Windows. Dá para recuperá-la de lá, se precisar.")
+        bt_sim = caixa.addButton("Excluir", QMessageBox.DestructiveRole)
+        bt_sim.setObjectName("perigo")
+        bt_sim.style().unpolish(bt_sim); bt_sim.style().polish(bt_sim)
+        caixa.addButton("Cancelar", QMessageBox.RejectRole)
+        caixa.exec()
+        if caixa.clickedButton() is not bt_sim:
+            return
+        try:
+            alvo.excluir()
+            aviso = "Serviço enviado para a Lixeira"
+        except Exception as e:
+            if QMessageBox.question(
+                    self, "Excluir definitivamente?",
+                    f"Não foi possível enviar para a Lixeira ({e}).\n\n"
+                    "Excluir a pasta definitivamente? Esta ação não pode ser desfeita.") != QMessageBox.Yes:
+                return
+            try:
+                alvo.excluir(definitivo=True)
+                aviso = "Serviço excluído"
+            except OSError as e2:
+                QMessageBox.critical(self, "Erro", f"Não foi possível excluir: {e2}")
+                return
+        if self.projeto and self.projeto.pasta == pasta:
+            self.projeto = None
+            self.paginas.setCurrentWidget(self.p_vazia)
+        self._carregar_lista(self.projeto.pasta if self.projeto else None)
+        self.toast.mostrar(aviso)
 
     # ---------------------------------------------------------- ações
     def _novo(self):

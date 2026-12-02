@@ -8,6 +8,8 @@ hidden = []
 for pkg in ("faster_whisper", "ctranslate2"):
     d, b, h = collect_all(pkg)
     datas += d; binaries += b; hidden += h
+from PyInstaller.utils.hooks import collect_submodules
+hidden += collect_submodules("send2trash")    # envio para a Lixeira do Windows
 datas += collect_data_files("docx")          # modelo padrão do Word usado pelo python-docx
 datas += collect_data_files("onnxruntime")
 

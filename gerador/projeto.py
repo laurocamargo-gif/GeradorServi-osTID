@@ -87,6 +87,14 @@ class Projeto:
                     continue
         return projetos
 
+    def excluir(self, definitivo: bool = False) -> None:
+        """Envia a pasta do serviço para a Lixeira (ou apaga de vez, se `definitivo`)."""
+        if definitivo:
+            shutil.rmtree(self.pasta)
+        else:
+            from send2trash import send2trash
+            send2trash(str(self.pasta))
+
     # ---------- persistência ----------
     def salvar(self) -> None:
         self.dados["atualizado_em"] = _agora()
