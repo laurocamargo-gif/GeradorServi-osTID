@@ -53,13 +53,18 @@ def test_selecao_de_telas_detecta_menu_pequeno(video_sintetico):
 def test_documento_a_partir_da_analise(tmp_path):
     an = json.loads((FIX / "ia" / "analise_final.json").read_text(encoding="utf-8"))
     destino = documento.gerar(an, FIX / "telas", tmp_path / "fig",
-                              json.loads((FIX / "transcricao.json").read_text(encoding="utf-8")),
                               json.loads((FIX / "video.json").read_text(encoding="utf-8")),
                               tmp_path / "saida" / "doc.docx")
     d = Document(destino)
     texto = "\n".join(p.text for p in d.paragraphs)
     assert an["titulo"] in texto
+    assert "1. Contexto e objetivo" in texto
     assert "Critérios de aceite" in texto and "Casos de teste" in texto
+    assert "abertura" not in texto.lower() and "Transcrição" not in texto
+    sec = d.sections[0]
+    assert abs(sec.left_margin.cm - 1.27) < 0.01 and abs(sec.top_margin.cm - 1.27) < 0.01
+    normal = d.styles["Normal"].paragraph_format
+    assert normal.line_spacing == 1.5 and normal.alignment == 3   # 3 = justificado
     assert len(d.inline_shapes) == sum(1 for p in an["passos"] if p["figura"])
     assert len(list((tmp_path / "fig").glob("*.png"))) == len(d.inline_shapes)
 

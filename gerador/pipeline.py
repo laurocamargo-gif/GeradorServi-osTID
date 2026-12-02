@@ -111,8 +111,7 @@ class Pipeline:
         (saida / "abertura.txt").write_text(documento.texto_abertura(an["abertura"]), encoding="utf-8")
         nome = "".join(ch for ch in f"Especificacao - {an['titulo']}" if ch not in '<>:"/\\|?*')[:100]
         arq = documento.gerar(an, self.p.pasta / "telas", self.p.pasta / "figuras",
-                              self.p.ler_json("transcricao.json"), self.p.ler_json("video.json"),
-                              saida / f"{nome}.docx")
+                              self.p.ler_json("video.json"), saida / f"{nome}.docx")
         self.p.dados["documento"] = str(arq.relative_to(self.p.pasta))
         self.p.concluir("documento")
 

@@ -78,6 +78,13 @@ def _campo(paragrafo, instrucao: str):
     return r
 
 
+def _simples(paragrafo):
+    """Espaçamento simples e alinhado à esquerda (tabelas, cabeçalho, figuras)."""
+    paragrafo.paragraph_format.line_spacing = 1.0
+    if paragrafo.alignment is None:
+        paragrafo.alignment = WD_ALIGN_PARAGRAPH.LEFT
+
+
 class _Doc:
     def __init__(self):
         self.d = Document()
@@ -87,6 +94,8 @@ class _Doc:
         st.font.size = Pt(10)
         st.font.color.rgb = _RGB(marca.TEXTO)
         st.paragraph_format.space_after = Pt(4)
+        st.paragraph_format.line_spacing = 1.5                 # espaçamento 1,5
+        st.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         for nivel, tam in ((1, 14), (2, 11.5)):
             h = self.d.styles[f"Heading {nivel}"]
             h.font.name = marca.FONTE
@@ -97,12 +106,13 @@ class _Doc:
             h.font.color.rgb = _RGB(marca.VERMELHO)
             h.paragraph_format.space_before = Pt(14 if nivel == 1 else 8)
             h.paragraph_format.space_after = Pt(6)
+            h.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.LEFT
+            h.paragraph_format.line_spacing = 1.15
         s = self.d.sections[0]
-        s.left_margin = s.right_margin = Cm(2)
-        s.top_margin = Cm(2.6)
-        s.bottom_margin = Cm(2)
-        s.header_distance = Cm(0.9)
-        self.largura = 17.0
+        s.left_margin = s.right_margin = Cm(1.27)            # margens estreitas
+        s.top_margin = s.bottom_margin = Cm(1.27)
+        s.header_distance = s.footer_distance = Cm(0.6)
+        self.largura = 18.4
 
     def cabecalho_rodape(self, titulo: str):
         s = self.d.sections[0]
@@ -110,7 +120,7 @@ class _Doc:
         t = cab.add_table(rows=1, cols=2, width=Cm(self.largura))
         t.alignment = WD_TABLE_ALIGNMENT.CENTER
         c1, c2 = t.rows[0].cells
-        c1.width, c2.width = Cm(6), Cm(11)
+        c1.width, c2.width = Cm(6), Cm(self.largura - 6)
         logo = marca.logo()
         if logo.exists():
             c1.paragraphs[0].add_run().add_picture(str(logo), width=Cm(4.2))
@@ -129,8 +139,11 @@ class _Doc:
         bdr.append(bt); pPr.append(bdr)
         if cab.paragraphs and not cab.paragraphs[0].text and len(cab.paragraphs) > 1:
             cab.paragraphs[0]._p.getparent().remove(cab.paragraphs[0]._p)
+        for par in cab.paragraphs + c1.paragraphs + c2.paragraphs:
+            _simples(par)
 
         rod = s.footer.paragraphs[0]
+        _simples(rod)
         rod.alignment = WD_ALIGN_PARAGRAPH.CENTER
         r = rod.add_run("TID Software — Sistemas Específicos   |   Página ")
         r.font.size = Pt(8); r.font.color.rgb = _RGB(marca.CINZA)
@@ -147,6 +160,7 @@ class _Doc:
         for i, c in enumerate(cab):
             cell = t.rows[0].cells[i]
             _sombra(cell, marca.VERMELHO)
+            _simples(cell.paragraphs[0])
             r = cell.paragraphs[0].add_run(c)
             r.bold = True; r.font.size = Pt(9); r.font.color.rgb = _RGB(marca.BRANCO)
         for n, ln in enumerate(linhas):
@@ -157,8 +171,11 @@ class _Doc:
                 partes = str(v).split("\n")
                 for k, parte in enumerate(partes):
                     p = cells[i].paragraphs[0] if k == 0 else cells[i].add_paragraph()
+                    _simples(p)
                     p.paragraph_format.space_after = Pt(1)
                     r = p.add_run(parte); r.font.size = Pt(9)
+        fator = self.largura / sum(larguras)
+        larguras = [w * fator for w in larguras]
         for i, w in enumerate(larguras):
             t.columns[i].width = Cm(w)
             for row in t.rows:
@@ -176,6 +193,7 @@ class _Doc:
         _sombra(c, marca.CINZA_FUNDO)
         for i, bloco in enumerate(blocos):
             p = c.paragraphs[0] if i == 0 else c.add_paragraph()
+            _simples(p)
             p.paragraph_format.space_after = Pt(6 if mono else 1)
             for texto, fmt in bloco:
                 r = p.add_run(texto)
@@ -191,12 +209,13 @@ class _Doc:
     def figura(self, arq: Path, legenda: str):
         with Image.open(arq) as im:
             w, h = im.size
-        largura = min(self.largura - 1, 16.0 * min(1.0, w / 1100))
+        largura = min(self.largura - 1, 17.0 * min(1.0, w / 1100))
         if h / w * largura > 15:             # não deixar a figura passar de ~15 cm de altura
             largura = 15 * w / h
         self.d.add_picture(str(arq), width=Cm(largura))
         p = self.d.paragraphs[-1]
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        _simples(p)                                   # 1,5 aumentaria o espaço em volta da imagem
         p.paragraph_format.keep_with_next = True
         lp = self.d.add_paragraph()
         lp.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -217,8 +236,7 @@ def _mmss(t: float) -> str:
     return f"{int(t // 60)}:{int(t % 60):02d}"
 
 
-def gerar(an: dict, pasta_telas: Path, pasta_figuras: Path, transcricao: list[dict],
-          info_video: dict, destino: Path) -> Path:
+def gerar(an: dict, pasta_telas: Path, pasta_figuras: Path, info_video: dict, destino: Path) -> Path:
     pasta_figuras.mkdir(parents=True, exist_ok=True)
     tempos = {t["arquivo"]: t["tempo"] for t in info_video.get("telas", [])}
     doc = _Doc()
@@ -244,23 +262,21 @@ def gerar(an: dict, pasta_telas: Path, pasta_figuras: Path, transcricao: list[di
         ["Status", "Rascunho — com pontos em aberto" if pend else "Pronto para revisão"],
     ], [4.5, 12.5])
 
-    # ---- 1. abertura
-    d.add_heading("1. Texto de abertura do serviço", 1)
-    d.add_paragraph("Texto para copiar e colar no campo \"Solicitante\" da aba Descrição:")
-    a = an["abertura"]
-    doc.caixa([[(rot + ": ", {"negrito": True, "cor": marca.VERMELHO}), (a[ch], {})]
-               for rot, ch in (("Propósito", "proposito"), ("Solicitante", "solicitante"),
-                               ("Caminho", "caminho"), ("Descrição", "descricao"),
-                               ("Tem anexo?", "tem_anexo"))], mono=False)
+    n = 0
 
-    # ---- 2. contexto
-    d.add_heading("2. Contexto e objetivo", 1)
+    def secao(titulo: str):
+        nonlocal n
+        n += 1
+        d.add_heading(f"{n}. {titulo}", 1)
+
+    # ---- contexto
+    secao("Contexto e objetivo")
     d.add_paragraph(an["contexto"])
     doc.tabela(["Situação atual", "Situação desejada"],
                [[an["situacao_atual"], an["situacao_desejada"]]], [8.5, 8.5])
 
-    # ---- 3. caminho
-    d.add_heading("3. Caminho no sistema", 1)
+    # ---- caminho
+    secao("Caminho no sistema")
     nfig = 0
     for i, passo in enumerate(an["passos"], 1):
         p = d.add_paragraph()
@@ -274,8 +290,8 @@ def gerar(an: dict, pasta_telas: Path, pasta_figuras: Path, transcricao: list[di
             sufixo = f" (vídeo {_mmss(t)})" if t is not None else ""
             doc.figura(arq, f"Figura {nfig} – {fig['legenda']}{sufixo}")
 
-    # ---- 4. regras
-    d.add_heading("4. Regras de negócio", 1)
+    # ---- regras
+    secao("Regras de negócio")
     doc.tabela(["ID", "Regra"], [[r["id"], r["texto"]] for r in an["regras"]], [2, 15])
     if an.get("mensagem_sugerida"):
         p = d.add_paragraph()
@@ -284,24 +300,20 @@ def gerar(an: dict, pasta_telas: Path, pasta_figuras: Path, transcricao: list[di
 
     # ---- decisões
     if an.get("decisoes"):
-        d.add_heading("5. Decisões registradas com o solicitante", 1)
+        secao("Decisões registradas com o solicitante")
         doc.tabela(["Pergunta", "Decisão"], [[x["pergunta"], x["resposta"]] for x in an["decisoes"]], [8, 9])
-        sec = 6
-    else:
-        sec = 5
 
     # ---- critérios
-    d.add_heading(f"{sec}. Critérios de aceite", 1)
+    secao("Critérios de aceite")
     for c in an["criterios"]:
         p = d.add_paragraph()
         p.paragraph_format.keep_with_next = True
         r = p.add_run(f"{c['id']} – {c['titulo']}"); r.bold = True
         doc.caixa([[(l["palavra"] + " ", {"negrito": True, "cor": marca.VERMELHO}), (l["texto"], {})]
                    for l in c["linhas"]])
-    sec += 1
 
     # ---- casos de teste
-    d.add_heading(f"{sec}. Casos de teste", 1)
+    secao("Casos de teste")
     if an.get("precondicao_testes"):
         p = d.add_paragraph()
         r = p.add_run("Pré-condição geral: "); r.bold = True
@@ -311,23 +323,14 @@ def gerar(an: dict, pasta_telas: Path, pasta_figuras: Path, transcricao: list[di
                  "\n".join(f"{k}. {s}" for k, s in enumerate(c["passos"], 1)),
                  c["resultado"], c["referencia"], "☐"] for c in an["casos_teste"]],
                [1.3, 3.0, 5.3, 4.8, 1.4, 1.2])
-    sec += 1
 
     # ---- pendências
     if pend:
-        d.add_heading(f"{sec}. Pontos em aberto", 1)
+        secao("Pontos em aberto")
         for q in pend:
             p = d.add_paragraph(style="List Bullet")
             r = p.add_run(f"{q['id']} – "); r.bold = True
             p.add_run(q["pergunta"])
-        sec += 1
-
-    # ---- anexo: transcrição
-    d.add_heading("Anexo A – Transcrição do vídeo", 1)
-    for s in transcricao:
-        p = d.add_paragraph()
-        r = p.add_run(f"{_mmss(s['inicio'])}  "); r.bold = True; r.font.color.rgb = _RGB(marca.VERMELHO)
-        p.add_run(s["texto"])
 
     destino.parent.mkdir(parents=True, exist_ok=True)
     d.save(destino)
