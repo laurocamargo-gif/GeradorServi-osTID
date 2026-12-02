@@ -141,3 +141,82 @@ def test_excluir_servico(tmp_path, video_sintetico, monkeypatch):
     assert enviados == [str(p.pasta)]
     p.excluir(definitivo=True)
     assert not p.pasta.exists() and Projeto.listar(base) == []
+
+
+# ---------------------------------------------------------------- vídeo por link
+@pytest.fixture
+def servidor_video(tmp_path, video_sintetico):
+    """Servidor HTTP local com o vídeo direto e uma página HTML que exibe o vídeo."""
+    import functools
+    import http.server
+    import threading
+    raiz = tmp_path / "www"
+    raiz.mkdir()
+    shutil.copy(video_sintetico, raiz / "demo.mp4")
+    (raiz / "pagina.html").write_text(
+        '<html><head><title>Demonstração do serviço</title></head><body>'
+        '<video controls><source src="demo.mp4" type="video/mp4"></video></body></html>', encoding="utf-8")
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(raiz))
+    handler.log_message = lambda *a: None
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}"
+    srv.shutdown()
+
+
+@pytest.fixture(autouse=True)
+def _sem_proxy_para_localhost(monkeypatch):
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1,localhost")
+    monkeypatch.setenv("no_proxy", "127.0.0.1,localhost")
+
+
+def test_link_valido():
+    from gerador.download import link_valido
+    assert link_valido("https://ferramenta.tid.com.br/v/abc123")
+    assert not link_valido("ferramenta.tid.com.br/v/abc")
+    assert not link_valido("C:\\videos\\a.mp4")
+
+
+@precisa_ffmpeg
+@pytest.mark.parametrize("caminho", ["demo.mp4", "pagina.html"])
+def test_baixar_link_direto_e_pagina(tmp_path, servidor_video, caminho):
+    from gerador import download
+    url = f"{servidor_video}/{caminho}"
+    info = download.informacoes(url, FFMPEG)
+    assert info["duracao"] is None or 5 <= info["duracao"] <= 7
+    arq = download.baixar(url, tmp_path / "baixado", FFMPEG)
+    assert arq.exists() and arq.stat().st_size > 1000
+    assert video.duracao(FFMPEG, arq) == pytest.approx(6, abs=0.5)
+
+
+def test_link_sem_video_da_erro_amigavel(servidor_video):
+    from gerador import download
+    with pytest.raises(download.ErroDownload, match="404|Não encontrei um vídeo|Não foi possível"):
+        download.informacoes(f"{servidor_video}/nao-existe.html")
+
+
+@precisa_ffmpeg
+def test_pipeline_a_partir_de_link(tmp_path, servidor_video, monkeypatch):
+    ia = IAFalsa()
+    monkeypatch.setattr(pipeline, "criar_provedor", lambda cfg: ia)
+    monkeypatch.setattr(pipeline.transcricao, "transcrever",
+                        lambda *a, **k: [{"inicio": 0.0, "fim": 5.0, "texto": "teste"}])
+    cfg = Config(pasta_projetos=str(tmp_path / "proj"), caminho_ffmpeg=FFMPEG)
+    p = Projeto.criar_de_link(cfg.pasta_projetos, "Via link", f"{servidor_video}/pagina.html", "Ana")
+    assert p.proxima_etapa() == "importado"
+    with pytest.raises(Interrompido):              # para nas perguntas
+        Pipeline(p, cfg).executar()
+    p = Projeto.abrir(p.pasta)
+    assert p.concluida("importado") and p.video.exists()
+    assert p.origem_url.endswith("pagina.html")
+
+
+def test_titulo_da_pagina_sem_sufixo(servidor_video):
+    from gerador import download
+    assert download.informacoes(f"{servidor_video}/pagina.html")["titulo"] == "Demonstração do serviço"
+
+
+def test_link_404_explica(servidor_video):
+    from gerador import download
+    with pytest.raises(download.ErroDownload, match="404"):
+        download.informacoes(f"{servidor_video}/nao-existe.html")

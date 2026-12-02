@@ -10,13 +10,17 @@ Aplicação Windows que transforma um **vídeo explicativo** de um serviço em:
 
 | Etapa | O que acontece | Onde roda |
 |---|---|---|
-| Vídeo importado | O vídeo é copiado para a pasta do serviço | local |
+| Vídeo importado | O vídeo é copiado para a pasta do serviço, ou baixado do link informado | local / internet |
 | Áudio transcrito | Whisper (faster-whisper) transcreve a fala | local, offline após baixar o modelo |
 | Telas extraídas | ffmpeg captura cada mudança de tela, inclusive menus | local |
 | Análise inicial | O Claude lê a transcrição, olha as telas e monta a especificação e as perguntas | Claude Code instalado na máquina |
 | Perguntas respondidas | **O app pergunta na tela** o que o vídeo não deixou claro | você |
 | Análise final | O Claude incorpora as respostas | Claude Code |
 | Documentação gerada | Word + texto de abertura | local |
+
+### Vídeo por arquivo ou por link
+
+Na tela **Novo serviço**, escolha **Arquivo do computador** (arraste o vídeo ou clique para escolher) ou **Link da web** (cole o link gerado pela ferramenta de vídeos e clique em **Verificar** para ver título, duração e miniatura). O download usa o [yt-dlp](https://github.com/yt-dlp/yt-dlp) e funciona com links diretos (.mp4 etc.), páginas que exibem o vídeo e plataformas como YouTube, Vimeo, Loom e SharePoint. O link precisa abrir **sem login**. Se a ferramenta exigir login, gere um link público de compartilhamento ou baixe o vídeo e use a opção de arquivo.
 
 ### Salvar e continuar depois
 
