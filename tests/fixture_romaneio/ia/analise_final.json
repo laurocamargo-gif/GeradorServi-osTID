@@ -1,0 +1,570 @@
+{
+  "titulo": "Romaneio de Entrega - Valor Frete obrigatório",
+  "modulo": "Expedição",
+  "rotina": "Controle de Entregas > Movimentos > Romaneio de Entrega",
+  "tipo_solicitacao": "Alteração de regra",
+  "abertura": {
+    "proposito": "Tornar obrigatório o preenchimento do campo Valor Frete na inclusão e na alteração do Romaneio de Entrega, controlado por parâmetro do módulo Expedição.",
+    "solicitante": "[informar]",
+    "caminho": "Expedição > Controle de Entregas > Movimentos > Romaneio de Entrega",
+    "descricao": "Criar parâmetro no módulo Expedição (por empresa, desligado por padrão) que torna obrigatório o campo Valor Frete do romaneio. Com o parâmetro ativo, ao clicar em OK na inclusão ou alteração do romaneio, o sistema deve validar o valor final do campo Valor Frete (digitado ou calculado) e, se estiver vazio ou 0,00, bloquear a gravação, exibir mensagem e posicionar o foco no campo. A regra vale para todos os usuários e todos os tipos de romaneio, exceto romaneios de Cliente Retira.",
+    "tem_anexo": "Detalhamento."
+  },
+  "contexto": "O cliente solicitou que, no módulo Expedição, o romaneio de entrega não possa ser finalizado sem que o valor do frete seja informado. Hoje o campo Valor Frete (grupo no rodapé da tela do romaneio, ao lado da opção Força Valor) é opcional e o romaneio pode ser gravado com 0,00. Como o pedido é de um cliente específico, a obrigatoriedade será controlada por um novo parâmetro do módulo Expedição, desligado por padrão e ativado apenas para o cliente solicitante, sem impacto para os demais clientes do SCI.",
+  "situacao_atual": "Na tela do romaneio (Expedição > Controle de Entregas > Movimentos > Romaneio de Entrega > Incluir ou Alterar), o campo Valor Frete vem preenchido com 0,00 e o usuário consegue clicar em OK e gravar o romaneio sem informar o valor do frete. Existem romaneios já gravados com Valor Frete 0,00.",
+  "situacao_desejada": "Com o novo parâmetro do módulo Expedição ativo para a empresa, ao clicar em OK na inclusão ou na alteração de um romaneio (inclusive romaneios antigos gravados com 0,00), se o valor final do campo Valor Frete estiver vazio ou 0,00 — seja digitado ou calculado pelo sistema (Força Valor desmarcado / soma do Vr. Frete Tn R$ dos pedidos) — o sistema deve impedir a gravação, exibir mensagem informando que o Valor Frete é obrigatório e posicionar o foco no campo Valor Frete. A regra vale para todos os usuários, sem liberação por senha ou permissão, e não se aplica a romaneios do tipo Cliente Retira. Com o campo preenchido, ou com o parâmetro desligado, o romaneio é gravado normalmente, sem alteração no restante do processo.",
+  "passos": [
+    {
+      "texto": "No menu principal do SCI, acessar Expedição e selecionar Controle de Entregas.",
+      "figura": {
+        "tela": "tela_00120.png",
+        "legenda": "Menu principal: Expedição > Controle de Entregas",
+        "recorte": [
+          368,
+          167,
+          1552,
+          858
+        ],
+        "destaques": [
+          [
+            375,
+            567,
+            719,
+            611
+          ],
+          [
+            725,
+            330,
+            1114,
+            371
+          ]
+        ]
+      }
+    },
+    {
+      "texto": "No módulo Expedição, acessar o menu Movimentos > Romaneio de Entrega.",
+      "figura": {
+        "tela": "tela_00175.png",
+        "legenda": "Menu Movimentos > Romaneio de Entrega",
+        "recorte": [
+          0,
+          0,
+          960,
+          200
+        ],
+        "destaques": [
+          [
+            167,
+            23,
+            247,
+            42
+          ],
+          [
+            190,
+            46,
+            395,
+            66
+          ]
+        ]
+      }
+    },
+    {
+      "texto": "Na tela Romaneio de Entrega, clicar no botão Incluir para criar um novo romaneio (ou selecionar um romaneio existente e clicar em Alterar — a validação também se aplica à alteração).",
+      "figura": {
+        "tela": "tela_00235.png",
+        "legenda": "Tela Romaneio de Entrega - botão Incluir",
+        "recorte": [
+          459,
+          208,
+          1461,
+          896
+        ],
+        "destaques": [
+          [
+            1127,
+            724,
+            1229,
+            758
+          ]
+        ]
+      }
+    },
+    {
+      "texto": "Na tela do romaneio (aba Principal), montar o conteúdo do romaneio. Ponto da alteração: com o parâmetro ativo, ao clicar em OK o campo Valor Frete passa a ser obrigatório (exceto em romaneios de Cliente Retira); se o valor final do campo estiver vazio ou 0,00, o sistema bloqueia a gravação, exibe a mensagem e posiciona o foco no campo.",
+      "figura": {
+        "tela": "tela_00360.png",
+        "legenda": "Campo Valor Frete (obrigatório) e botão OK",
+        "recorte": [
+          482,
+          228,
+          1444,
+          880
+        ],
+        "destaques": [
+          [
+            858,
+            744,
+            1073,
+            815
+          ],
+          [
+            1214,
+            825,
+            1321,
+            858
+          ]
+        ]
+      }
+    }
+  ],
+  "regras": [
+    {
+      "id": "RN01",
+      "texto": "Criar parâmetro no módulo Expedição, por empresa (nome sugerido: \"Exige Valor Frete no Romaneio de Entrega\"), desligado por padrão. O parâmetro deve ser ativado apenas para o cliente solicitante. Com o parâmetro desligado, o romaneio mantém o comportamento atual (Valor Frete opcional)."
+    },
+    {
+      "id": "RN02",
+      "texto": "Com o parâmetro ativo, o campo Valor Frete passa a ser de preenchimento obrigatório na inclusão e na alteração do romaneio (Expedição > Controle de Entregas > Movimentos > Romaneio de Entrega), inclusive para romaneios antigos gravados com Valor Frete 0,00."
+    },
+    {
+      "id": "RN03",
+      "texto": "A validação deve ocorrer ao clicar no botão OK. O romaneio não deve ser gravado quando o valor final do campo Valor Frete estiver vazio ou 0,00, independentemente de o valor ter sido digitado ou calculado pelo sistema (Força Valor desmarcado / soma do Vr. Frete Tn R$ dos pedidos)."
+    },
+    {
+      "id": "RN04",
+      "texto": "A obrigatoriedade vale para todos os tipos de romaneio (Terceiros, próprio etc.), exceto romaneios do tipo Cliente Retira, que continuam podendo ser gravados sem Valor Frete."
+    },
+    {
+      "id": "RN05",
+      "texto": "A regra vale para todos os usuários, sem exceção por perfil, permissão ou liberação por senha."
+    },
+    {
+      "id": "RN06",
+      "texto": "Quando a validação falhar, o sistema deve exibir a mensagem \"Informe o Valor Frete do romaneio. Campo de preenchimento obrigatório.\" e posicionar o foco no campo Valor Frete, mantendo todos os dados já digitados na tela."
+    },
+    {
+      "id": "RN07",
+      "texto": "Com o Valor Frete informado (maior que zero), o romaneio deve ser gravado normalmente, sem alteração nas demais validações e cálculos existentes."
+    },
+    {
+      "id": "RN08",
+      "texto": "O botão Cancelar deve continuar fechando a tela sem gravar e sem exigir o Valor Frete."
+    }
+  ],
+  "mensagem_sugerida": "Informe o Valor Frete do romaneio. Campo de preenchimento obrigatório.",
+  "criterios": [
+    {
+      "id": "CA01",
+      "titulo": "Gravar romaneio com Valor Frete informado",
+      "linhas": [
+        {
+          "palavra": "Dado",
+          "texto": "que o parâmetro de obrigatoriedade do Valor Frete está ativo para a empresa"
+        },
+        {
+          "palavra": "E",
+          "texto": "o usuário está incluindo um novo romaneio que não é do tipo Cliente Retira"
+        },
+        {
+          "palavra": "E",
+          "texto": "montou o conteúdo do romaneio e informou um valor maior que zero no campo Valor Frete"
+        },
+        {
+          "palavra": "Quando",
+          "texto": "clicar em OK"
+        },
+        {
+          "palavra": "Então",
+          "texto": "o romaneio é gravado normalmente e passa a aparecer na lista da tela Romaneio de Entrega com o valor de frete informado"
+        }
+      ]
+    },
+    {
+      "id": "CA02",
+      "titulo": "Bloquear gravação sem Valor Frete na inclusão",
+      "linhas": [
+        {
+          "palavra": "Dado",
+          "texto": "que o parâmetro de obrigatoriedade do Valor Frete está ativo para a empresa"
+        },
+        {
+          "palavra": "E",
+          "texto": "o usuário está incluindo um novo romaneio que não é do tipo Cliente Retira"
+        },
+        {
+          "palavra": "E",
+          "texto": "o campo Valor Frete está vazio ou com 0,00"
+        },
+        {
+          "palavra": "Quando",
+          "texto": "clicar em OK"
+        },
+        {
+          "palavra": "Então",
+          "texto": "o sistema exibe a mensagem \"Informe o Valor Frete do romaneio. Campo de preenchimento obrigatório.\""
+        },
+        {
+          "palavra": "E",
+          "texto": "o foco é posicionado no campo Valor Frete"
+        },
+        {
+          "palavra": "Mas",
+          "texto": "o romaneio não é gravado e os dados digitados permanecem na tela"
+        }
+      ]
+    },
+    {
+      "id": "CA03",
+      "titulo": "Gravar após corrigir o Valor Frete",
+      "linhas": [
+        {
+          "palavra": "Dado",
+          "texto": "que o sistema bloqueou a gravação por falta do Valor Frete"
+        },
+        {
+          "palavra": "Quando",
+          "texto": "o usuário informar o Valor Frete e clicar em OK"
+        },
+        {
+          "palavra": "Então",
+          "texto": "o romaneio é gravado normalmente"
+        }
+      ]
+    },
+    {
+      "id": "CA04",
+      "titulo": "Cancelar sem Valor Frete",
+      "linhas": [
+        {
+          "palavra": "Dado",
+          "texto": "que o usuário está incluindo ou alterando um romaneio sem Valor Frete informado"
+        },
+        {
+          "palavra": "Quando",
+          "texto": "clicar em Cancelar"
+        },
+        {
+          "palavra": "Então",
+          "texto": "a tela é fechada sem gravar o romaneio e sem exibir a mensagem de obrigatoriedade"
+        }
+      ]
+    },
+    {
+      "id": "CA05",
+      "titulo": "Exigir Valor Frete na alteração (inclusive romaneios antigos)",
+      "linhas": [
+        {
+          "palavra": "Dado",
+          "texto": "que o parâmetro de obrigatoriedade do Valor Frete está ativo para a empresa"
+        },
+        {
+          "palavra": "E",
+          "texto": "o usuário está alterando um romaneio existente, que não é do tipo Cliente Retira, gravado com Valor Frete 0,00"
+        },
+        {
+          "palavra": "Quando",
+          "texto": "alterar qualquer campo e clicar em OK sem informar o Valor Frete"
+        },
+        {
+          "palavra": "Então",
+          "texto": "o sistema exibe a mensagem de obrigatoriedade e posiciona o foco no campo Valor Frete"
+        },
+        {
+          "palavra": "Mas",
+          "texto": "a alteração não é gravada até que o Valor Frete seja informado"
+        }
+      ]
+    },
+    {
+      "id": "CA06",
+      "titulo": "Validar o valor final do campo, independente da origem",
+      "linhas": [
+        {
+          "palavra": "Dado",
+          "texto": "que o parâmetro de obrigatoriedade do Valor Frete está ativo para a empresa"
+        },
+        {
+          "palavra": "E",
+          "texto": "o Valor Frete do romaneio é calculado pelo sistema (Força Valor desmarcado / soma do Vr. Frete Tn R$ dos pedidos)"
+        },
+        {
+          "palavra": "Quando",
+          "texto": "clicar em OK"
+        },
+        {
+          "palavra": "Então",
+          "texto": "o romaneio é gravado se o valor final do campo Valor Frete for maior que zero"
+        },
+        {
+          "palavra": "Mas",
+          "texto": "a gravação é bloqueada, com mensagem e foco no campo, se o valor final for vazio ou 0,00"
+        }
+      ]
+    },
+    {
+      "id": "CA07",
+      "titulo": "Romaneio de Cliente Retira dispensado da obrigatoriedade",
+      "linhas": [
+        {
+          "palavra": "Dado",
+          "texto": "que o parâmetro de obrigatoriedade do Valor Frete está ativo para a empresa"
+        },
+        {
+          "palavra": "E",
+          "texto": "o usuário está incluindo ou alterando um romaneio do tipo Cliente Retira com Valor Frete vazio ou 0,00"
+        },
+        {
+          "palavra": "Quando",
+          "texto": "clicar em OK"
+        },
+        {
+          "palavra": "Então",
+          "texto": "o romaneio é gravado normalmente, sem exibir a mensagem de obrigatoriedade"
+        }
+      ]
+    },
+    {
+      "id": "CA08",
+      "titulo": "Parâmetro desligado mantém comportamento atual",
+      "linhas": [
+        {
+          "palavra": "Dado",
+          "texto": "que o parâmetro de obrigatoriedade do Valor Frete está desligado para a empresa (padrão)"
+        },
+        {
+          "palavra": "E",
+          "texto": "o usuário está incluindo ou alterando um romaneio com Valor Frete 0,00"
+        },
+        {
+          "palavra": "Quando",
+          "texto": "clicar em OK"
+        },
+        {
+          "palavra": "Então",
+          "texto": "o romaneio é gravado normalmente, como antes da alteração"
+        }
+      ]
+    },
+    {
+      "id": "CA09",
+      "titulo": "Regra aplicada a todos os usuários",
+      "linhas": [
+        {
+          "palavra": "Dado",
+          "texto": "que o parâmetro de obrigatoriedade do Valor Frete está ativo para a empresa"
+        },
+        {
+          "palavra": "E",
+          "texto": "o usuário logado possui perfil administrador ou permissões totais no módulo Expedição"
+        },
+        {
+          "palavra": "Quando",
+          "texto": "tentar gravar um romaneio (que não é de Cliente Retira) com Valor Frete vazio ou 0,00"
+        },
+        {
+          "palavra": "Então",
+          "texto": "a gravação é bloqueada da mesma forma que para os demais usuários"
+        },
+        {
+          "palavra": "Mas",
+          "texto": "não é oferecida liberação por senha ou permissão"
+        }
+      ]
+    }
+  ],
+  "precondicao_testes": "Base de testes com o módulo Expedição acessível; novo parâmetro de obrigatoriedade do Valor Frete ativado para a empresa de teste (ex.: GRUPO FILIAL AL), salvo nos casos que pedem o parâmetro desligado; usuário comum e usuário administrador com permissão em Controle de Entregas > Movimentos > Romaneio de Entrega; pedidos/notas fiscais disponíveis para inclusão em romaneio, incluindo pedidos com Vr. Frete Tn R$ preenchido e pedidos sem esse valor; ao menos um romaneio existente com Valor Frete 0,00 (tipo Terceiros ou próprio) e um romaneio do tipo Cliente Retira.",
+  "casos_teste": [
+    {
+      "id": "CT01",
+      "cenario": "Inclusão com Valor Frete informado (caminho feliz)",
+      "passos": [
+        "Com o parâmetro ativo, acessar Expedição > Controle de Entregas > Movimentos > Romaneio de Entrega",
+        "Clicar em Incluir",
+        "Informar Transportadora/Motorista/Veículo conforme o tipo (diferente de Cliente Retira) e incluir ao menos um pedido em Notas Fiscais / Pedidos do Romaneio",
+        "Informar 150,00 no campo Valor Frete",
+        "Clicar em OK"
+      ],
+      "resultado": "Romaneio gravado; aparece na lista da tela Romaneio de Entrega e, ao reabrir, o Valor Frete exibe 150,00.",
+      "referencia": "CA01"
+    },
+    {
+      "id": "CT02",
+      "cenario": "Inclusão com Valor Frete 0,00 (padrão da tela)",
+      "passos": [
+        "Com o parâmetro ativo, clicar em Incluir na tela Romaneio de Entrega",
+        "Montar o romaneio (tipo diferente de Cliente Retira) com ao menos um pedido",
+        "Manter o campo Valor Frete com 0,00",
+        "Clicar em OK"
+      ],
+      "resultado": "Mensagem \"Informe o Valor Frete do romaneio. Campo de preenchimento obrigatório.\" exibida, foco no campo Valor Frete, romaneio não gravado e dados mantidos na tela.",
+      "referencia": "CA02"
+    },
+    {
+      "id": "CT03",
+      "cenario": "Inclusão com Valor Frete apagado (vazio)",
+      "passos": [
+        "Com o parâmetro ativo, clicar em Incluir",
+        "Montar o romaneio (tipo diferente de Cliente Retira) com ao menos um pedido",
+        "Apagar o conteúdo do campo Valor Frete",
+        "Clicar em OK"
+      ],
+      "resultado": "Mensagem de obrigatoriedade exibida, foco no campo Valor Frete e romaneio não gravado.",
+      "referencia": "CA02"
+    },
+    {
+      "id": "CT04",
+      "cenario": "Limite: menor valor positivo",
+      "passos": [
+        "Com o parâmetro ativo, clicar em Incluir",
+        "Montar o romaneio com ao menos um pedido",
+        "Informar 0,01 no campo Valor Frete",
+        "Clicar em OK"
+      ],
+      "resultado": "Romaneio gravado normalmente com Valor Frete 0,01.",
+      "referencia": "CA01"
+    },
+    {
+      "id": "CT05",
+      "cenario": "Correção após bloqueio",
+      "passos": [
+        "Executar o CT02 até o bloqueio",
+        "Informar 200,00 no campo Valor Frete",
+        "Clicar em OK"
+      ],
+      "resultado": "Romaneio gravado normalmente com Valor Frete 200,00 e demais dados preservados.",
+      "referencia": "CA03"
+    },
+    {
+      "id": "CT06",
+      "cenario": "Cancelar sem informar Valor Frete",
+      "passos": [
+        "Com o parâmetro ativo, clicar em Incluir",
+        "Montar o romaneio sem informar Valor Frete",
+        "Clicar em Cancelar"
+      ],
+      "resultado": "Tela fechada sem mensagem de obrigatoriedade; nenhum romaneio novo gravado na lista.",
+      "referencia": "CA04"
+    },
+    {
+      "id": "CT07",
+      "cenario": "Alteração de romaneio antigo gravado com Valor Frete 0,00",
+      "passos": [
+        "Com o parâmetro ativo, selecionar na tela Romaneio de Entrega um romaneio já existente (tipo diferente de Cliente Retira) com Valor Frete 0,00",
+        "Clicar em Alterar",
+        "Alterar outro campo (ex.: Hora de Saída) sem informar Valor Frete",
+        "Clicar em OK",
+        "Informar 120,00 no campo Valor Frete e clicar em OK novamente"
+      ],
+      "resultado": "No primeiro OK: mensagem de obrigatoriedade exibida, foco no campo Valor Frete e alteração não gravada. No segundo OK: alteração gravada com Hora de Saída alterada e Valor Frete 120,00.",
+      "referencia": "CA05"
+    },
+    {
+      "id": "CT08",
+      "cenario": "Valor Frete calculado pelo sistema maior que zero (Força Valor desmarcado)",
+      "passos": [
+        "Com o parâmetro ativo, clicar em Incluir",
+        "Desmarcar Força Valor",
+        "Incluir pedidos com Vr. Frete Tn R$ preenchido para que o valor seja calculado",
+        "Verificar que o campo Valor Frete exibe valor maior que zero",
+        "Clicar em OK"
+      ],
+      "resultado": "Romaneio gravado normalmente com o Valor Frete calculado pelo sistema, sem mensagem de obrigatoriedade.",
+      "referencia": "CA06"
+    },
+    {
+      "id": "CT09",
+      "cenario": "Romaneio do tipo Cliente Retira sem Valor Frete",
+      "passos": [
+        "Com o parâmetro ativo, clicar em Incluir",
+        "Montar um romaneio de CLIENTE RETIRA sem Valor Frete (0,00)",
+        "Clicar em OK",
+        "Selecionar um romaneio de CLIENTE RETIRA existente, clicar em Alterar e clicar em OK sem informar Valor Frete"
+      ],
+      "resultado": "Nos dois casos o romaneio é gravado normalmente, sem mensagem de obrigatoriedade.",
+      "referencia": "CA07"
+    },
+    {
+      "id": "CT10",
+      "cenario": "Regressão: impressões e consulta do romaneio",
+      "passos": [
+        "Gravar um romaneio pelo CT01",
+        "Na tela Romaneio de Entrega, selecionar o romaneio e imprimir Romaneio - Detalhado e Romaneio - Simples",
+        "Abrir o romaneio em Alterar e verificar os dados"
+      ],
+      "resultado": "Impressões e consulta funcionam como antes, exibindo o Valor Frete informado; romaneios existentes continuam sendo listados e excluídos normalmente.",
+      "referencia": "CA01"
+    },
+    {
+      "id": "CT11",
+      "cenario": "Valor Frete calculado pelo sistema resultando em 0,00",
+      "passos": [
+        "Com o parâmetro ativo, clicar em Incluir",
+        "Desmarcar Força Valor",
+        "Incluir apenas pedidos sem Vr. Frete Tn R$ preenchido (tipo de romaneio diferente de Cliente Retira)",
+        "Verificar que o campo Valor Frete permanece 0,00",
+        "Clicar em OK"
+      ],
+      "resultado": "Mensagem de obrigatoriedade exibida, foco no campo Valor Frete e romaneio não gravado.",
+      "referencia": "CA06"
+    },
+    {
+      "id": "CT12",
+      "cenario": "Parâmetro desligado (padrão) mantém comportamento atual",
+      "passos": [
+        "Desligar o parâmetro de obrigatoriedade do Valor Frete para a empresa (ou usar empresa sem o parâmetro ativado)",
+        "Clicar em Incluir, montar o romaneio com Valor Frete 0,00 e clicar em OK",
+        "Selecionar um romaneio existente com Valor Frete 0,00, clicar em Alterar e clicar em OK"
+      ],
+      "resultado": "Romaneios gravados normalmente com Valor Frete 0,00, sem mensagem de obrigatoriedade, como antes da alteração.",
+      "referencia": "CA08"
+    },
+    {
+      "id": "CT13",
+      "cenario": "Usuário administrador sem Valor Frete",
+      "passos": [
+        "Com o parâmetro ativo, logar com usuário administrador / permissões totais no módulo Expedição",
+        "Clicar em Incluir e montar o romaneio (tipo diferente de Cliente Retira) com Valor Frete 0,00",
+        "Clicar em OK"
+      ],
+      "resultado": "Gravação bloqueada com a mesma mensagem e foco no campo Valor Frete; nenhuma opção de liberação por senha ou permissão é oferecida.",
+      "referencia": "CA09"
+    },
+    {
+      "id": "CT14",
+      "cenario": "Valor padrão do novo parâmetro",
+      "passos": [
+        "Em uma base/empresa onde o parâmetro nunca foi configurado, acessar os parâmetros do módulo Expedição",
+        "Verificar o novo parâmetro de obrigatoriedade do Valor Frete"
+      ],
+      "resultado": "Parâmetro existe e vem desligado por padrão.",
+      "referencia": "CA08"
+    }
+  ],
+  "perguntas": [],
+  "decisoes": [
+    {
+      "pergunta": "A obrigatoriedade vale só na inclusão ou também na alteração de romaneios (inclusive os antigos gravados com 0,00)?",
+      "resposta": "Vale na inclusão e na alteração, sempre ao clicar em OK, inclusive para romaneios antigos gravados com 0,00."
+    },
+    {
+      "pergunta": "A regra vale para todos os tipos de romaneio (Terceiros, próprio, CLIENTE RETIRA) ou há exceções?",
+      "resposta": "Vale para todos os tipos, exceto romaneios de Cliente Retira."
+    },
+    {
+      "pergunta": "Valor 0,00 é considerado não preenchido? E se o valor for calculado pelo sistema (Força Valor desmarcado / soma do Vr. Frete Tn R$ dos pedidos), a validação considera o valor final do campo?",
+      "resposta": "Sim: bloquear quando o valor final do campo Valor Frete for vazio ou 0,00, independentemente de ter sido digitado ou calculado."
+    },
+    {
+      "pergunta": "A obrigatoriedade deve ser fixa para todos os clientes do SCI ou controlada por parâmetro (por empresa)?",
+      "resposta": "Controlada por novo parâmetro no módulo Expedição, desligado por padrão e ativado para o cliente solicitante."
+    },
+    {
+      "pergunta": "Algum usuário/perfil pode gravar o romaneio sem frete (liberação por senha ou permissão)?",
+      "resposta": "Não, a regra vale para todos os usuários, sem liberação por senha ou permissão."
+    },
+    {
+      "pergunta": "Confirmar o texto da mensagem exibida quando o Valor Frete não for informado.",
+      "resposta": "Sem resposta do solicitante; mantida a mensagem sugerida \"Informe o Valor Frete do romaneio. Campo de preenchimento obrigatório.\" (pendente de confirmação, pode ser ajustada sem impacto na regra)."
+    }
+  ]
+}

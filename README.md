@@ -1,0 +1,74 @@
+# Gerador de Serviços TID
+
+Aplicação Windows que transforma um **vídeo explicativo** de um serviço em:
+
+1. **Texto de abertura** no padrão TID (Propósito, Solicitante, Caminho, Descrição, Tem anexo?), pronto para copiar e colar no sistema;
+2. **Especificação em Word** com a identidade visual da TID: telas do vídeo recortadas e destacadas, regras de negócio, decisões, **critérios de aceite** (Dado/Quando/Então) e **casos de teste**;
+3. Transcrição do vídeo como anexo.
+
+## Como funciona
+
+| Etapa | O que acontece | Onde roda |
+|---|---|---|
+| Vídeo importado | O vídeo é copiado para a pasta do serviço | local |
+| Áudio transcrito | Whisper (faster-whisper) transcreve a fala | local, offline após baixar o modelo |
+| Telas extraídas | ffmpeg captura cada mudança de tela, inclusive menus | local |
+| Análise inicial | O Claude lê a transcrição, olha as telas e monta a especificação e as perguntas | Claude Code instalado na máquina |
+| Perguntas respondidas | **O app pergunta na tela** o que o vídeo não deixou claro | você |
+| Análise final | O Claude incorpora as respostas | Claude Code |
+| Documentação gerada | Word + texto de abertura | local |
+
+### Salvar e continuar depois
+
+Cada serviço fica em uma pasta própria (padrão: `Documentos\Servicos TID`). Ao terminar, cada etapa grava o seu resultado em `projeto.json`. Se o programa for fechado, pausado ou der erro, basta abrir o serviço na lista e clicar em **Continuar**: o que já foi feito não é refeito. Na tela de perguntas existe **Salvar e continuar depois**. **Refazer a partir de…** permite repetir uma etapa.
+
+```
+2026-12-01 1930 - Romaneio Valor Frete/
+├─ projeto.json          estado, respostas e histórico
+├─ video/                cópia do vídeo
+├─ transcricao.json/.txt
+├─ telas/  telas_grade/  telas capturadas (e com régua de coordenadas, para a IA)
+├─ ia/                   análises, prompts e logs do Claude
+├─ figuras/              figuras recortadas e destacadas
+└─ saida/                abertura.txt e Especificacao - ....docx
+```
+
+## Requisitos na máquina
+
+- Windows 10/11 64 bits.
+- **Claude Code de linha de comando (CLI)** instalado e com login feito. Ele é diferente do app Claude para desktop. Para instalar, rode no PowerShell:
+  ```powershell
+  irm https://claude.ai/install.ps1 | iex
+  ```
+  Depois rode `claude` uma vez para fazer o login com a sua conta e saia com `/exit`. O app encontra o Claude no PATH ou em `%USERPROFILE%\.local\bin\claude.exe`. Se ele estiver em outro lugar, informe o caminho em **Configurações**.
+- Internet no primeiro uso, para baixar o modelo de transcrição (~460 MB no modelo *small*). Depois funciona offline, exceto a etapa do Claude.
+
+A opção **API da Anthropic** já está prevista em Configurações (`gerador/ia/`) e será implementada depois.
+
+## Instalar
+
+1. Baixe `GeradorServicosTID-windows.zip` em **GitHub › Actions › Gerar executável Windows › (última execução) › Artifacts**.
+2. Descompacte em uma pasta (ex.: `C:\Programas\GeradorServicosTID`).
+3. Execute `GeradorServicosTID.exe`.
+
+## Dicas para gravar o vídeo
+
+- Grave em Full HD e com a janela do sistema maximizada ou bem visível.
+- Fale o caminho de menus enquanto navega e diga o nome do campo/botão envolvido.
+- Explique o comportamento atual, o desejado e as exceções que conhecer (valores limite, inclusão × alteração, permissões).
+
+## Desenvolvimento
+
+```bash
+pip install -r requirements-dev.txt
+python main.py                      # interface
+python main.py --cli VIDEO "Nome"   # sem interface
+python -m pytest -q tests
+pyinstaller gerador.spec            # gera dist/GeradorServicosTID/
+```
+
+O padrão de abertura e as instruções da IA ficam em `gerador/ia/prompts.py`. A identidade visual fica em `gerador/marca.py`.
+
+## Exemplo
+
+`exemplos/romaneio-valor-frete/`: saída gerada a partir do vídeo do Romaneio (Valor Frete obrigatório).
