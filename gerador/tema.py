@@ -74,6 +74,8 @@ ICONES = {
             '<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
     "monitor": '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/>'
                '<line x1="12" x2="12" y1="17" y2="21"/>',
+    "chamado": '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4'
+               'a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/>',
     "chevron": '<path d="m6 9 6 6 6-6"/>',
     "relogio": '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
     "usuario": '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
@@ -167,6 +169,17 @@ QFrame#segmentos {{ background: {t['superficie2']}; border-radius: 10px; }}
 QPushButton#segmento {{ background: transparent; border: none; color: {t['suave']}; padding: 7px 16px; border-radius: 8px; }}
 QPushButton#segmento:hover {{ color: {t['texto']}; }}
 QPushButton#segmento:checked {{ background: {t['superficie']}; color: {t['texto']}; border: 1px solid {t['borda']}; }}
+QFrame#opcao {{ background: {t['superficie']}; border: 1px solid {t['borda']}; border-radius: 12px; }}
+QFrame#opcao[sel="true"] {{ border: 2px solid {t['primaria']}; }}
+QWidget#dialogo {{ background: {t['superficie']}; }}
+QRadioButton {{ spacing: 10px; }}
+QRadioButton::indicator {{ width: 16px; height: 16px; border-radius: 10px; border: 2px solid {t['borda_forte']};
+    background: {t['superficie']}; }}
+QRadioButton::indicator:hover {{ border-color: {t['primaria']}; }}
+QRadioButton::indicator:checked {{ border: 6px solid {t['primaria']}; background: {t['primaria_texto']}; width: 8px; height: 8px; }}
+QLineEdit:disabled, QComboBox:disabled {{ background: {t['superficie2']}; color: {t['fraco']}; border-color: {t['borda']}; }}
+QPushButton#segmento:disabled {{ color: {t['fraco']}; }}
+QPushButton#segmento:checked:disabled {{ background: {t['superficie2']}; color: {t['fraco']}; border-color: {t['borda']}; }}
 QFrame#painel_link {{ background: {t['superficie2']}; border: none; border-radius: 12px; }}
 
 /* etiquetas de status */

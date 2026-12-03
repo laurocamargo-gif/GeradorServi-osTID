@@ -16,7 +16,7 @@ def pasta_app() -> Path:
 @dataclass
 class Config:
     pasta_projetos: str = field(default_factory=lambda: str(Path.home() / "Documents" / "Servicos TID"))
-    provedor_ia: str = "claude_local"       # futuramente: "claude_api"
+    provedor_ia: str = "claude_local"       # claude_local | claude_api | foundry
     caminho_claude: str = ""                # vazio = procurar "claude" no PATH
     modelo_claude: str = ""                 # vazio = padrão do Claude Code
     modelo_whisper: str = "small"           # tiny | base | small | medium | large-v3
@@ -24,6 +24,13 @@ class Config:
     caminho_ffmpeg: str = ""                # vazio = ffmpeg embutido ou do PATH
     timeout_ia_min: int = 20
     tema: str = "claro"                     # claro | escuro
+    # API da Anthropic (cobrança por uso)
+    api_chave: str = ""                     # criptografada (ver gerador/segredo.py)
+    api_qualidade: str = "maxima"           # economico (Haiku 5.5) | maxima (Opus 5.5)
+    # Microsoft Foundry (Azure da empresa)
+    foundry_endpoint: str = ""              # nome do recurso ou endereço copiado do portal
+    foundry_chave: str = ""                 # criptografada
+    foundry_implantacao: str = ""           # nome da implantação (deployment), ex.: claude-haiku-5-5
 
     @classmethod
     def carregar(cls) -> "Config":

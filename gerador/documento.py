@@ -257,7 +257,9 @@ def gerar(an: dict, pasta_telas: Path, pasta_figuras: Path, info_video: dict, de
         ["Rotina", an["rotina"]],
         ["Tipo de solicitação", an["tipo_solicitacao"]],
         ["Solicitante", an["abertura"]["solicitante"]],
-        ["Origem", f"Vídeo explicativo ({_mmss(info_video.get('duracao', 0))}) — {info_video.get('nome_video', '')}"],
+        ["Origem", (f"Chamado {info_video.get('numero') or ''} ({info_video.get('nome_arquivo', '')})"
+                    if info_video.get("tipo") == "chamado" else
+                    f"Vídeo explicativo ({_mmss(info_video.get('duracao', 0))}) — {info_video.get('nome_video', '')}")],
         ["Data", date.today().strftime("%d/%m/%Y")],
         ["Status", "Rascunho — com pontos em aberto" if pend else "Pronto para revisão"],
     ], [4.5, 12.5])

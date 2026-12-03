@@ -10,7 +10,7 @@ Aplicação Windows que transforma um **vídeo explicativo** de um serviço em:
 
 | Etapa | O que acontece | Onde roda |
 |---|---|---|
-| Vídeo importado | O vídeo é copiado para a pasta do serviço, ou baixado do link informado | local / internet |
+| Vídeo importado | O vídeo é copiado para a pasta do serviço, ou baixado do link informado (para chamado: o arquivo é copiado) | local / internet |
 | Áudio transcrito | Whisper (faster-whisper) transcreve a fala | local, offline após baixar o modelo |
 | Telas extraídas | ffmpeg captura cada mudança de tela, inclusive menus | local |
 | Análise inicial | O Claude lê a transcrição, olha as telas e monta a especificação e as perguntas | Claude Code instalado na máquina |
@@ -21,6 +21,10 @@ Aplicação Windows que transforma um **vídeo explicativo** de um serviço em:
 ### Vídeo por arquivo ou por link
 
 Na tela **Novo serviço**, escolha **Arquivo do computador** (arraste o vídeo ou clique para escolher) ou **Link da web** (cole o link gerado pela ferramenta de vídeos e clique em **Verificar** para ver título, duração e miniatura). O download usa o [yt-dlp](https://github.com/yt-dlp/yt-dlp) e funciona com links diretos (.mp4 etc.), páginas que exibem o vídeo e plataformas como YouTube, Vimeo, Loom e SharePoint. O link precisa abrir **sem login**. Se a ferramenta exigir login, gere um link público de compartilhamento ou baixe o vídeo e use a opção de arquivo.
+
+### Arquivo de chamado
+
+A terceira opção, **Chamado (arquivo)**, recebe o arquivo `.txt` exportado do sistema de chamados: o histórico do chamado em HTML, codificado em base64. O programa lê todas as mensagens (comentários internos, respostas à cliente e respostas do solicitante) e as imagens anexadas, descartando as assinaturas de e-mail. Também identifica número, cliente, caminho, app, solicitante e propósito, e preenche o nome do serviço e o solicitante. O que foi combinado com o cliente vira **decisão registrada** no documento. Como o chamado costuma trazer tudo, a IA só faz perguntas se faltar algo essencial. Cada serviço usa uma única fonte: vídeo, link ou chamado.
 
 ### Salvar e continuar depois
 
@@ -40,14 +44,11 @@ Cada serviço fica em uma pasta própria (padrão: `Documentos\Servicos TID`). A
 ## Requisitos na máquina
 
 - Windows 10/11 64 bits.
-- **Claude Code de linha de comando (CLI)** instalado e com login feito. Ele é diferente do app Claude para desktop. Para instalar, rode no PowerShell:
-  ```powershell
-  irm https://claude.ai/install.ps1 | iex
-  ```
-  Depois rode `claude` uma vez para fazer o login com a sua conta e saia com `/exit`. O app encontra o Claude no PATH ou em `%USERPROFILE%\.local\bin\claude.exe`. Se ele estiver em outro lugar, informe o caminho em **Configurações**.
-- Internet no primeiro uso, para baixar o modelo de transcrição (~460 MB no modelo *small*). Depois funciona offline, exceto a etapa do Claude.
-
-A opção **API da Anthropic** já está prevista em Configurações (`gerador/ia/`) e será implementada depois.
+- **Inteligência artificial**, em uma destas três formas (escolha em **Configurações › Inteligência artificial** e clique em **Testar conexão**):
+  1. **Minha conta Claude (sem custo por serviço):** Claude Code de linha de comando instalado e com login feito. Para instalar, rode no PowerShell `irm https://claude.ai/install.ps1 | iex`, depois `claude` uma vez para fazer login (`/exit` para sair). O app encontra o Claude no PATH ou em `%USERPROFILE%\.local\bin\claude.exe`.
+  2. **Chave de API da Anthropic (cobrança por uso):** chave criada em console.anthropic.com, guardada criptografada (DPAPI do Windows). *Econômico* usa o Claude Haiku 5.5 (cerca de US$ 0,02 por serviço) e *Máxima qualidade* usa o Claude Opus 5.5 (cerca de US$ 0,50 a 1,00 por serviço).
+  3. **Azure · Claude no Microsoft Foundry (conta da empresa):** Endpoint (ou nome do recurso), Key e nome da implantação, copiados do portal do Foundry. A cobrança fica na assinatura Azure.
+Nas opções 2 e 3, as telas são anexadas à mensagem como imagens e a resposta volta pela saída estruturada (JSON no formato de `gerador/ia/esquema.py`). Em nenhuma das opções o vídeo ou o áudio sai do computador.
 
 ## Instalar
 

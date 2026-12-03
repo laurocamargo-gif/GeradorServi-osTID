@@ -220,3 +220,140 @@ def test_link_404_explica(servidor_video):
     from gerador import download
     with pytest.raises(download.ErroDownload, match="404"):
         download.informacoes(f"{servidor_video}/nao-existe.html")
+
+
+# ---------------------------------------------------------------- chamado (arquivo base64)
+def _png(w, h, cor):
+    import base64 as b64, io
+    from PIL import Image
+    buf = io.BytesIO(); Image.new("RGB", (w, h), cor).save(buf, "PNG")
+    return b64.b64encode(buf.getvalue()).decode()
+
+
+@pytest.fixture
+def arquivo_chamado(tmp_path) -> Path:
+    """Chamado fictício no formato exportado: base64 do HTML, começando no meio de um bloco."""
+    import base64 as b64
+    assin, tela, icone = _png(900, 160, "darkred"), _png(800, 450, "lightgray"), _png(16, 16, "blue")
+    html_ = (
+        '<h3>Resposta enviada</h3><p>Bom dia Ana,</p><p>Podemos manter o campo opcional e só avisar. Pode ser?</p>'
+        f'<p>Atenciosamente,</p><p><img src="data:image/png;base64,{assin}" data-filename="Assinatura.png"></p>'
+        '<p>A situação do chamado mudou de <b>Aberto</b> para <b>Aguardando cliente</b>.</p><hr />'
+        '<h3>Comentário</h3><p>Cliente : Empresa Exemplo&nbsp;</p>'
+        '<p>Caminho: Financeiro &gt; Contas a Pagar &gt; Movimentos &gt; Títulos</p><p>App.: FINANCEIRO.EXE</p>'
+        f'<p>Tornar obrigatório o campo Centro de Custo.</p><p><img src="data:image/png;base64,{tela}" alt=""></p>'
+        f'<p><img src="data:image/png;base64,{icone}"></p><hr />'
+        '<h3>Resposta do solicitante</h3><div>Pode ser assim, obrigado.</div><div>Att</div><div>Ana Souza</div>'
+        '<div>Em 3 de nov. de 2026, à(s) 10:00, Solicitação - TIDSoftware &lt;sol@exemplo.com&gt; escreveu:</div><hr />'
+        '<h3>Resposta enviada</h3><p>Ok.</p><p>Atenciosamente,</p>'
+        f'<p><img src="data:image/png;base64,{assin}" data-filename="Assinatura.png"></p><hr />'
+        '<h3>Comentário</h3><p>Propósito: Avisar quando o Centro de Custo não for informado</p><p>Solicitante: Ana</p>'
+        '<p>Tem anexo?: Possui detalhamento</p>')
+    codificado = b64.b64encode(html_.encode("utf-8")).decode()
+    arq = tmp_path / "Chamado_99999_.txt"
+    arq.write_text(codificado[3:], encoding="ascii")        # como o real: começa no meio de um bloco
+    return arq
+
+
+def test_chamado_extrai_texto_campos_e_imagens(arquivo_chamado, tmp_path):
+    from gerador import chamado
+    d = chamado.extrair(arquivo_chamado, tmp_path / "imgs")
+    assert d["numero"] == "99999"
+    assert d["campos"]["cliente"] == "Empresa Exemplo"
+    assert d["campos"]["caminho"] == "Financeiro > Contas a Pagar > Movimentos > Títulos"
+    assert d["campos"]["solicitante"] == "Ana"
+    assert d["campos"]["proposito"].startswith("Avisar quando")
+    # só a captura de tela: assinatura (repetida, depois de "Atenciosamente") e ícone pequeno ficam de fora
+    assert [i["arquivo"] for i in d["imagens"]] == ["imagem_01.png"]
+    assert (tmp_path / "imgs" / "imagem_01.png").exists()
+    texto = chamado.como_texto(d)
+    assert "Pode ser assim" in texto and "Em 3 de nov. de 2026" in texto
+    assert "[imagem anexada: telas_grade/imagem_01.png]" in texto
+    assert "Resposta enviada" in d["eventos"][0]["titulo"]      # o 1º bloco cortado ainda é lido
+
+
+def test_chamado_invalido(tmp_path):
+    from gerador import chamado
+    arq = tmp_path / "x.txt"
+    arq.write_text("isto não é um chamado!!", encoding="utf-8")
+    with pytest.raises(chamado.ErroChamado):
+        chamado.extrair(arq)
+
+
+def test_pipeline_a_partir_de_chamado(tmp_path, arquivo_chamado, monkeypatch):
+    ia = IAFalsa()
+    monkeypatch.setattr(pipeline, "criar_provedor", lambda cfg: ia)
+    cfg = Config(pasta_projetos=str(tmp_path / "proj"))
+    p = Projeto.criar_de_chamado(cfg.pasta_projetos, "Chamado 99999", str(arquivo_chamado), "")
+    assert p.tipo == "chamado" and p.rotulo("transcrito") == "Histórico do chamado lido"
+    with pytest.raises(Interrompido):              # a análise de exemplo tem perguntas
+        Pipeline(p, cfg).executar()
+    p = Projeto.abrir(p.pasta)
+    assert (p.pasta / "chamado.txt").exists() and (p.pasta / "telas_grade" / "imagem_01.png").exists()
+    assert "Histórico do chamado" in ia.chamadas[0] and "Empresa Exemplo" in ia.chamadas[0]
+    assert "telas_grade/imagem_01.png" in ia.chamadas[0]
+    Pipeline(p, cfg).salvar_respostas({}, finalizar=True)
+    Pipeline(p, cfg).executar()
+    p = Projeto.abrir(p.pasta)
+    d = Document(p.pasta / p.dados["documento"])
+    assert any("Chamado 99999" in c.text for t in d.tables for r in t.rows for c in r.cells)
+
+
+# ---------------------------------------------------------------- IA pela API (sem chamadas reais)
+def test_esquema_compativel_com_saida_estruturada():
+    from gerador.ia import esquema
+    from gerador.ia.claude_api import esquema_para_api
+    s = json.dumps(esquema_para_api(esquema.ANALISE))
+    assert "minItems" not in s and "maxItems" not in s and '"type": [' not in s
+    assert esquema.ANALISE["properties"]["passos"]["items"]["properties"]["figura"]["type"] == ["object", "null"]  # original intacto
+
+
+def test_endpoint_foundry():
+    from gerador.ia.claude_api import normalizar_endpoint
+    assert normalizar_endpoint("https://tid-x.services.ai.azure.com/anthropic/v1/messages") == \
+        {"base_url": "https://tid-x.services.ai.azure.com/anthropic/"}
+    assert normalizar_endpoint("tid-x") == {"resource": "tid-x"}
+    assert normalizar_endpoint("") == {}
+
+
+def test_chave_criptografada_e_provedores():
+    from gerador import segredo
+    from gerador.ia import criar_provedor
+    from gerador.ia.claude_api import ClaudeAPI
+    c = segredo.cifrar("sk-ant-123")
+    assert "sk-ant-123" not in c and segredo.decifrar(c) == "sk-ant-123"
+    assert segredo.decifrar("lixo") == ""
+    cfg = Config(provedor_ia="claude_api", api_chave=c, api_qualidade="economico")
+    p = criar_provedor(cfg)
+    assert isinstance(p, ClaudeAPI) and p.modelo == "claude-haiku-5-5" and p.chave == "sk-ant-123"
+    cfg = Config(provedor_ia="foundry", foundry_chave=c, foundry_endpoint="rec", foundry_implantacao="claude-opus-5-5")
+    assert criar_provedor(cfg).modelo == "claude-opus-5-5"
+
+
+def test_api_anexa_telas_e_le_json(tmp_path, monkeypatch):
+    from types import SimpleNamespace as NS
+    from gerador.ia.claude_api import ClaudeAPI
+    (tmp_path / "telas_grade").mkdir()
+    shutil.copy(next((FIX / "telas").glob("*.png")), tmp_path / "telas_grade" / "tela_00010.png")
+    enviado = {}
+
+    class Fluxo:
+        def __init__(self, **kw): enviado.update(kw)
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def get_final_message(self):
+            return NS(model="claude-opus-5-5", stop_reason="end_turn", usage=None,
+                      content=[NS(type="text", text='{"ok": true}')])
+
+    cliente = NS(messages=NS(stream=lambda **kw: Fluxo(**kw)),
+                 beta=NS(messages=NS(stream=lambda **kw: Fluxo(**kw))))
+    p = ClaudeAPI("anthropic", "sk-ant-x", "claude-opus-5-5")
+    monkeypatch.setattr(p, "_cliente", lambda: cliente)
+    r = p.gerar_json("Telas. Abra TODAS com a ferramenta Read antes de responder:\n- telas_grade/tela_00010.png",
+                     {"type": "object"}, tmp_path, tmp_path / "ia" / "x.log")
+    assert r == {"ok": True}
+    blocos = enviado["messages"][0]["content"]
+    assert "ferramenta Read" not in blocos[0]["text"]
+    assert [b["type"] for b in blocos] == ["text", "text", "image"]
+    assert enviado["output_config"]["format"]["type"] == "json_schema"
+    assert enviado["fallbacks"] == "default"            # Opus pela API direta: modelo de reserva ligado

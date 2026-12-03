@@ -12,10 +12,10 @@ from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
     QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy,
-    QButtonGroup, QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
+    QButtonGroup, QRadioButton, QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
 )
 
-from . import __version__, download, marca, tema, video
+from . import __version__, chamado, download, marca, tema, video
 from .config import Config
 from .documento import texto_abertura
 from .ia import ErroIA, criar_provedor
@@ -236,6 +236,12 @@ class ItemServico(QWidget):
 class AreaVideo(QFrame):
     """Área de arrastar e soltar o vídeo (ou clicar para escolher)."""
     escolhido = Signal(str)
+    TITULO = "Arraste o vídeo aqui"
+    DICA = "ou clique para escolher  •  MP4, MKV, AVI, MOV, WMV"
+    DIALOGO = "Vídeo do serviço"
+    FILTRO = "Vídeos (*.mp4 *.mkv *.avi *.mov *.wmv *.webm *.m4v);;Todos (*.*)"
+    EXTENSOES = EXT_VIDEO
+    ICONE = "upload"
 
     def __init__(self):
         super().__init__()
@@ -248,7 +254,7 @@ class AreaVideo(QFrame):
         self.t1 = rotulo("Arraste o vídeo aqui"); self.t1.setAlignment(Qt.AlignCenter)
         self.t1.setStyleSheet("font-size:12pt; font-weight:600; background:transparent")
         self.t2 = rotulo("ou clique para escolher  •  MP4, MKV, AVI, MOV, WMV", "suave"); self.t2.setAlignment(Qt.AlignCenter)
-        self.t2.setStyleSheet("background:transparent")
+        self.t2.setStyleSheet("background:transparent"); self.t2.setWordWrap(True)
         for w in (self.img, self.t1, self.t2):
             v.addWidget(w)
         self.limpar()
@@ -256,9 +262,9 @@ class AreaVideo(QFrame):
     def limpar(self):
         self.caminho = ""
         self.img.clear()
-        ICONES.aplicar(self.img, "upload", "suave", 34)
-        self.t1.setText("Arraste o vídeo aqui")
-        self.t2.setText("ou clique para escolher  •  MP4, MKV, AVI, MOV, WMV")
+        ICONES.aplicar(self.img, self.ICONE, "suave", 34)
+        self.t1.setText(self.TITULO)
+        self.t2.setText(self.DICA)
 
     def mostrar(self, caminho: str, miniatura: Path | None, duracao: float | None):
         self.caminho = caminho
@@ -274,14 +280,13 @@ class AreaVideo(QFrame):
         self.style().unpolish(self); self.style().polish(self)
 
     def mousePressEvent(self, _):
-        arq, _ = QFileDialog.getOpenFileName(self, "Vídeo do serviço", "",
-                                             "Vídeos (*.mp4 *.mkv *.avi *.mov *.wmv *.webm *.m4v);;Todos (*.*)")
+        arq, _ = QFileDialog.getOpenFileName(self, self.DIALOGO, "", self.FILTRO)
         if arq:
             self.escolhido.emit(arq)
 
     def dragEnterEvent(self, e):
         urls = e.mimeData().urls()
-        if urls and urls[0].toLocalFile().lower().endswith(EXT_VIDEO):
+        if urls and urls[0].toLocalFile().lower().endswith(self.EXTENSOES):
             e.acceptProposedAction(); self._ativo(True)
 
     def dragLeaveEvent(self, _):
@@ -290,6 +295,32 @@ class AreaVideo(QFrame):
     def dropEvent(self, e):
         self._ativo(False)
         self.escolhido.emit(e.mimeData().urls()[0].toLocalFile())
+
+
+class AreaChamado(AreaVideo):
+    """Área para o arquivo de chamado exportado pela equipe de solicitações."""
+    TITULO = "Arraste o arquivo do chamado aqui"
+    DICA = "ou clique para escolher  •  arquivo .txt exportado do sistema de chamados"
+    DIALOGO = "Arquivo do chamado"
+    FILTRO = "Chamados (*.txt);;Todos (*.*)"
+    EXTENSOES = (".txt",)
+    ICONE = "chamado"
+
+    def mostrar_chamado(self, caminho: str, dados: dict | None, erro: str = ""):
+        import html as _html
+        self.caminho = caminho if dados else ""
+        self.img.clear()
+        ICONES.aplicar(self.img, "chamado", "erro" if erro else "destaque", 34)
+        self.t1.setText(Path(caminho).name)
+        if erro:
+            self.t2.setText(f"<span style='color:{tema.T['erro']}'>{_html.escape(erro)}</span>")
+            return
+        c = dados["campos"]
+        linhas = [f"<b>{_html.escape(chamado.resumo(dados))}</b>"]
+        if c.get("caminho"):
+            linhas.append(_html.escape(c["caminho"]))
+        linhas.append(f"<span style='color:{tema.T['fraco']}'>clique para trocar</span>")
+        self.t2.setText("<br>".join(linhas))
 
 
 class VerificadorLink(QObject):
@@ -426,9 +457,16 @@ class Toast(QLabel):
         self.anim.start()
 
 
+def definir_titulo(rot: QLabel, texto: str):
+    """Títulos longos (comuns em chamados) ficam menores para não ocupar meia tela."""
+    rot.setText(texto)
+    tam = 20 if len(texto) <= 60 else (17 if len(texto) <= 110 else 15)
+    rot.setStyleSheet(f"font-size: {tam}pt;")
+
+
 def pagina_rolavel(conteudo: QWidget) -> QScrollArea:
     s = QScrollArea(); s.setWidgetResizable(True); s.setFrameShape(QFrame.NoFrame)
-    s.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+    s.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)   # nunca cortar conteúdo
     s.setWidget(conteudo)
     return s
 
@@ -441,15 +479,22 @@ def botao_excluir(sinal) -> QPushButton:
 
 
 class Pagina(QWidget):
-    """Base: conteúdo centralizado com largura máxima, para não esticar em telas largas."""
+    """Base: conteúdo centralizado com largura máxima, para não esticar em telas largas.
 
-    def __init__(self):
+    Com `rolavel=True` (padrão) a página inteira rola quando a janela fica pequena, em vez
+    de espremer os cartões (um título longo em várias linhas comia o espaço do texto de abertura).
+    """
+
+    def __init__(self, rolavel: bool = True):
         super().__init__()
         self.setObjectName("pagina")
-        externo = QHBoxLayout(self); externo.setContentsMargins(36, 28, 36, 28)
+        raiz = QVBoxLayout(self); raiz.setContentsMargins(0, 0, 0, 0)
+        miolo = QWidget(); miolo.setObjectName("pagina")
+        externo = QHBoxLayout(miolo); externo.setContentsMargins(36, 28, 36, 28)
         self.corpo = QWidget(); self.corpo.setObjectName("pagina"); self.corpo.setMaximumWidth(920)
         self.v = QVBoxLayout(self.corpo); self.v.setContentsMargins(0, 0, 0, 0); self.v.setSpacing(16)
         externo.addStretch(); externo.addWidget(self.corpo, 100); externo.addStretch()
+        raiz.addWidget(pagina_rolavel(miolo) if rolavel else miolo)
 
     def cabecalho(self, titulo: str, sub: str = "") -> tuple[QLabel, QLabel]:
         t = rotulo(titulo, "titulo", True); s = rotulo(sub, "subtitulo", True)
@@ -466,15 +511,16 @@ class PaginaNovo(Pagina):
     def __init__(self, cfg: Config):
         super().__init__()
         self.cfg = cfg
-        self.cabecalho("Novo serviço", "Escolha o vídeo do computador ou informe o link onde ele está hospedado. "
-                       "O programa transcreve, captura as telas e prepara a abertura, a especificação e os testes.")
+        self.cabecalho("Novo serviço", "Escolha a fonte do serviço: um vídeo do computador, o link de um vídeo ou o "
+                       "arquivo do chamado. O programa prepara a abertura, a especificação e os testes.")
         c, cv = cartao(margem=24)
         seg = QFrame(); seg.setObjectName("segmentos")
         sh = QHBoxLayout(seg); sh.setContentsMargins(3, 3, 3, 3); sh.setSpacing(2)
         self.grupo = QButtonGroup(self)
         self.bt_arquivo = botao("Arquivo do computador", "monitor", tam=15)
         self.bt_link = botao("Link da web", "link", tam=15)
-        for i, b in enumerate((self.bt_arquivo, self.bt_link)):
+        self.bt_chamado = botao("Chamado (arquivo)", "chamado", tam=15)
+        for i, b in enumerate((self.bt_arquivo, self.bt_link, self.bt_chamado)):
             b.setObjectName("segmento"); b.setCheckable(True)
             self.grupo.addButton(b, i); sh.addWidget(b)
         self.bt_arquivo.setChecked(True)
@@ -483,7 +529,8 @@ class PaginaNovo(Pagina):
         self.origens = QStackedWidget()
         self.area = AreaVideo(); self.area.escolhido.connect(self._escolher)
         self.link = PainelLink(cfg); self.link.verificado.connect(self._link_ok)
-        self.origens.addWidget(self.area); self.origens.addWidget(self.link)
+        self.area_chamado = AreaChamado(); self.area_chamado.escolhido.connect(self._escolher_chamado)
+        self.origens.addWidget(self.area); self.origens.addWidget(self.link); self.origens.addWidget(self.area_chamado)
         self.grupo.idClicked.connect(self.origens.setCurrentIndex)
         cv.addWidget(self.origens)
         g = QGridLayout(); g.setHorizontalSpacing(16); g.setVerticalSpacing(6)
@@ -502,11 +549,13 @@ class PaginaNovo(Pagina):
 
         dica, dv = cartao("cartao_suave", 18)
         cab = QHBoxLayout(); ic = QLabel(); ICONES.aplicar(ic, "ideia", "destaque", 18)
-        cab.addWidget(ic); cab.addWidget(rotulo("Dicas para um bom vídeo", "titulo_cartao")); cab.addStretch()
+        self.dica_titulo = rotulo("", "titulo_cartao")
+        cab.addWidget(ic); cab.addWidget(self.dica_titulo); cab.addStretch()
         dv.addLayout(cab)
-        dv.addWidget(rotulo("•  Fale o caminho dos menus enquanto navega e diga o nome do campo ou botão envolvido.\n"
-                            "•  Explique como funciona hoje, como deve ficar e as exceções que conhecer.\n"
-                            "•  Grave em boa resolução, com a janela do sistema bem visível.", "suave", True))
+        self.dica_texto = rotulo("", "suave", True)
+        dv.addWidget(self.dica_texto)
+        self.grupo.idClicked.connect(self._dicas)
+        self._dicas(0)
         self.v.addWidget(dica)
         self.v.addStretch()
 
@@ -522,14 +571,61 @@ class PaginaNovo(Pagina):
         self.area.mostrar(arq, video.miniatura(self.cfg.ffmpeg(), Path(arq), tmp), dur)
         if not self.nome.text():
             self.nome.setText(Path(arq).stem)
+            self.nome.setCursorPosition(0)
+
+    DICAS = {
+        0: ("Dicas para um bom vídeo",
+            "•  Fale o caminho dos menus enquanto navega e diga o nome do campo ou botão envolvido.\n"
+            "•  Explique como funciona hoje, como deve ficar e as exceções que conhecer.\n"
+            "•  Grave em boa resolução, com a janela do sistema bem visível."),
+        1: ("Dicas para usar um link",
+            "•  O link precisa abrir o vídeo sem login.\n"
+            "•  Clique em Verificar para conferir título e duração antes de iniciar.\n"
+            "•  Na TID Mídia, use \"Copiar endereço do vídeo\" (botão direito sobre o vídeo)."),
+        2: ("Sobre o arquivo do chamado",
+            "•  Use o arquivo .txt exportado do sistema de chamados, sem alterar o conteúdo.\n"
+            "•  O programa lê todas as mensagens, os comentários internos e as imagens anexadas.\n"
+            "•  O que foi combinado com o cliente no chamado vira decisão registrada no documento."),
+    }
+
+    def _dicas(self, i: int):
+        t, txt = self.DICAS[i]
+        self.dica_titulo.setText(t); self.dica_texto.setText(txt)
+
+    def _escolher_chamado(self, arq: str):
+        if not Path(arq).is_file():
+            return
+        try:
+            dados = chamado.extrair(Path(arq), None)
+        except chamado.ErroChamado as e:
+            self.area_chamado.mostrar_chamado(arq, None, str(e)); return
+        except Exception as e:
+            self.area_chamado.mostrar_chamado(arq, None, f"Não foi possível ler o arquivo: {e}"); return
+        self.area_chamado.mostrar_chamado(arq, dados)
+        c = dados["campos"]
+        if not self.nome.text().strip():
+            base = f"Chamado {dados['numero']}" if dados["numero"] else "Chamado"
+            nome = f"{base} – {c['proposito']}" if c.get("proposito") else base
+            if len(nome) > 90:                       # corta na última palavra inteira
+                nome = nome[:90].rsplit(" ", 1)[0].rstrip(" ,;–-") + "…"
+            self.nome.setText(nome)
+            self.nome.setCursorPosition(0)
+        if not self.solic.text().strip() and c.get("solicitante"):
+            self.solic.setText(c["solicitante"])
 
     def _link_ok(self, info: dict):
         if not self.nome.text().strip() and info.get("titulo"):
             self.nome.setText(info["titulo"][:80])
 
     def _iniciar(self):
-        por_link = self.origens.currentWidget() is self.link
-        if por_link:
+        atual = self.origens.currentWidget()
+        por_link = atual is self.link
+        if atual is self.area_chamado:
+            origem = self.area_chamado.caminho
+            if not Path(origem).is_file():
+                QMessageBox.warning(self, "Chamado", "Escolha um arquivo de chamado válido.")
+                return
+        elif por_link:
             origem = self.link.url.text().strip()
             if not download.link_valido(origem):
                 QMessageBox.warning(self, "Link", "Informe o link completo do vídeo, começando com https://")
@@ -544,11 +640,12 @@ class PaginaNovo(Pagina):
             QMessageBox.warning(self, "Nome", "Informe um nome para o serviço.")
             self.nome.setFocus()
             return
-        self.criar.emit(origem, self.nome.text().strip(), self.solic.text().strip(),
-                        "link" if por_link else "arquivo")
+        tipo = "chamado" if atual is self.area_chamado else ("link" if por_link else "arquivo")
+        self.criar.emit(origem, self.nome.text().strip(), self.solic.text().strip(), tipo)
 
     def limpar(self):
-        self.area.limpar(); self.link.limpar(); self.nome.clear(); self.solic.clear()
+        self.area.limpar(); self.link.limpar(); self.area_chamado.limpar(); self.nome.clear(); self.solic.clear()
+        self.bt_arquivo.setChecked(True); self.origens.setCurrentIndex(0); self._dicas(0)
 
 
 class PaginaProjeto(Pagina):
@@ -593,17 +690,21 @@ class PaginaProjeto(Pagina):
             self.refazer_cb.addItem(rot, chave)
         self.bt_refazer = botao("Refazer a partir de", "refazer", "fantasma")
         self.bt_refazer.clicked.connect(lambda: self.refazer.emit(self.refazer_cb.currentData()))
-        h.addWidget(self.bt_refazer); h.addWidget(self.refazer_cb)
         cv.addSpacing(4); cv.addLayout(h)
+        h2 = QHBoxLayout(); h2.setSpacing(8)
+        h2.addStretch(); h2.addWidget(self.bt_refazer); h2.addWidget(self.refazer_cb)
+        cv.addLayout(h2)
         self.v.addWidget(c)
         self.v.addStretch()
 
     def mostrar(self, p: Projeto, rodando: bool):
-        self.titulo.setText(p.nome)
+        definir_titulo(self.titulo, p.nome)
         partes = [f"Solicitante: {p.dados.get('solicitante') or 'não informado'}"]
         if p.origem_url:
             from urllib.parse import urlparse
             partes.append(f"Vídeo via link ({urlparse(p.origem_url).netloc})")
+        if p.tipo == "chamado":
+            partes.append(f"Fonte: arquivo do chamado ({p.chamado.name})")
         try:
             partes.append("Criado em " + datetime.fromisoformat(p.dados["criado_em"]).strftime("%d/%m/%Y %H:%M"))
         except (KeyError, ValueError):
@@ -612,7 +713,11 @@ class PaginaProjeto(Pagina):
         prox = p.proxima_etapa()
         erro = p.dados.get("erro")
         estados = []
-        for chave, rot in ETAPAS:
+        self.refazer_cb.clear()
+        for chave, _ in ETAPAS[1:]:
+            self.refazer_cb.addItem(p.rotulo(chave), chave)
+        for chave, _ in ETAPAS:
+            rot = p.rotulo(chave)
             if p.concluida(chave):
                 estados.append((rot, "feito"))
             elif erro and erro["etapa"] == chave and not rodando:
@@ -652,7 +757,7 @@ class PaginaPerguntas(Pagina):
     excluir = Signal()
 
     def __init__(self):
-        super().__init__()
+        super().__init__(rolavel=False)       # já tem a lista de perguntas rolável e os botões fixos embaixo
         cab = QHBoxLayout()
         t = rotulo("Perguntas antes de gerar", "titulo"); cab.addWidget(t); cab.addStretch()
         self.contador = chip("", "neutro"); cab.addWidget(self.contador, 0, Qt.AlignVCenter)
@@ -676,7 +781,7 @@ class PaginaPerguntas(Pagina):
         while self.lv.count():
             w = self.lv.takeAt(0).widget()
             if w:
-                w.deleteLater()
+                w.hide(); w.setParent(None); w.deleteLater()
         self.campos = {}
         for q in perguntas:
             c, cv = cartao(margem=18)
@@ -754,6 +859,13 @@ class PaginaResultado(Pagina):
         tv.addWidget(rotulo("Especificação (Word)", "titulo_cartao"))
         self.nome_doc = rotulo("", "suave", True); tv.addWidget(self.nome_doc)
         h.addLayout(tv, 1)
+        acoes = QVBoxLayout(); acoes.setSpacing(0)
+        b = botao("Gerar o Word novamente", "refazer", "fantasma"); b.clicked.connect(lambda: self.refazer.emit("documento"))
+        acoes.addWidget(b, 0, Qt.AlignRight)
+        self.bt_perg = botao("Revisar respostas", "salvar", "fantasma")
+        self.bt_perg.clicked.connect(lambda: self.refazer.emit("respondido"))
+        acoes.addWidget(self.bt_perg, 0, Qt.AlignRight)
+        h.addLayout(acoes)
         cv.addLayout(h)
         g = QHBoxLayout(); g.setSpacing(12)
         self.numeros = {}
@@ -768,10 +880,6 @@ class PaginaResultado(Pagina):
         b = botao("Abrir documento", "documento", "primario", 15); b.clicked.connect(self.abrir_doc); h.addWidget(b)
         b = botao("Abrir pasta", "pasta", tam=15); b.clicked.connect(self.abrir_pasta); h.addWidget(b)
         h.addStretch()
-        b = botao("Gerar o Word novamente", "refazer", "fantasma"); b.clicked.connect(lambda: self.refazer.emit("documento"))
-        h.addWidget(b)
-        self.bt_perg = botao("Revisar respostas", "salvar", "fantasma")
-        self.bt_perg.clicked.connect(lambda: self.refazer.emit("respondido")); h.addWidget(self.bt_perg)
         cv.addSpacing(4); cv.addLayout(h)
         self.v.addWidget(c)
         self.v.addStretch()
@@ -780,7 +888,7 @@ class PaginaResultado(Pagina):
     def mostrar(self, p: Projeto):
         self.projeto = p
         an = p.ler_json("ia/analise_final.json")
-        self.titulo.setText(an["titulo"])
+        definir_titulo(self.titulo, an["titulo"])
         self.sub.setText(f"{an['modulo']}  •  {an['rotina']}")
         arq = p.pasta / "saida" / "abertura.txt"
         self.texto.setPlainText(arq.read_text(encoding="utf-8") if arq.exists() else texto_abertura(an["abertura"]))
@@ -805,7 +913,7 @@ class PaginaVazia(Pagina):
         ic = QLabel(); ic.setAlignment(Qt.AlignCenter); ICONES.aplicar(ic, "video", "suave", 48)
         self.v.addWidget(ic)
         t = rotulo("Nenhum serviço selecionado", "titulo_cartao"); t.setAlignment(Qt.AlignCenter); self.v.addWidget(t)
-        s = rotulo("Escolha um serviço na lista ou comece um novo a partir de um vídeo.", "suave"); s.setAlignment(Qt.AlignCenter)
+        s = rotulo("Escolha um serviço na lista ou comece um novo a partir de um vídeo, de um link ou de um chamado.", "suave"); s.setAlignment(Qt.AlignCenter)
         self.v.addWidget(s)
         h = QHBoxLayout(); b = botao("Novo serviço", "mais", "primario", 15); b.clicked.connect(self.novo)
         h.addStretch(); h.addWidget(b); h.addStretch(); self.v.addLayout(h)
@@ -813,13 +921,116 @@ class PaginaVazia(Pagina):
 
 
 # ====================================================================== configurações
+class OpcaoIA(QFrame):
+    """Cartão de uma opção de IA: botão de rádio, título, explicação e campos próprios."""
+
+    def __init__(self, titulo: str, texto: str):
+        super().__init__()
+        self.setObjectName("opcao")
+        v = QVBoxLayout(self); v.setContentsMargins(16, 14, 16, 14); v.setSpacing(6)
+        self.radio = QRadioButton(titulo)
+        self.radio.setStyleSheet("font-weight:600; font-size:10.5pt; background:transparent")
+        v.addWidget(self.radio)
+        self.texto = rotulo(texto, "suave", True); self.texto.setContentsMargins(26, 0, 0, 0)
+        self.texto.setStyleSheet("background:transparent")
+        v.addWidget(self.texto)
+        self.campos = QWidget(); self.campos.setStyleSheet("background:transparent")
+        self.cv = QVBoxLayout(self.campos); self.cv.setContentsMargins(26, 6, 0, 0); self.cv.setSpacing(6)
+        v.addWidget(self.campos)
+        self.radio.toggled.connect(self._marcar)
+        self._marcar(False)
+
+    def campo(self, rotulo_txt: str, w: QWidget):
+        self.cv.addWidget(rotulo(rotulo_txt, "suave"))
+        self.cv.addWidget(w)
+
+    def _marcar(self, sim: bool):
+        self.setProperty("sel", "true" if sim else "false")
+        self.style().unpolish(self); self.style().polish(self)
+        self.campos.setEnabled(sim)
+
+    def mousePressEvent(self, e):
+        self.radio.setChecked(True)
+        super().mousePressEvent(e)
+
+
 class DialogoConfig(QDialog):
     def __init__(self, cfg: Config, pai=None):
+        from . import segredo
         super().__init__(pai)
         self.cfg = cfg
         self.setWindowTitle("Configurações")
-        self.setMinimumWidth(620)
-        f = QFormLayout(self); f.setContentsMargins(24, 24, 24, 24); f.setVerticalSpacing(12); f.setHorizontalSpacing(16)
+        self.setMinimumWidth(640)
+        self.resize(680, 760)
+        raiz = QVBoxLayout(self); raiz.setContentsMargins(0, 0, 0, 0)
+        conteudo = QWidget(); conteudo.setObjectName("dialogo")
+        v = QVBoxLayout(conteudo); v.setContentsMargins(28, 24, 28, 12); v.setSpacing(10)
+
+        # ---------------------------------------------------------- IA
+        v.addWidget(rotulo("Inteligência artificial", "titulo_cartao"))
+        v.addWidget(rotulo("A especificação é redigida pela IA Claude, da Anthropic. Só o texto da transcrição "
+                           "(ou do chamado) e as telas capturadas são enviados; o vídeo e o áudio nunca saem "
+                           "do computador.", "suave", True))
+        local = cfg.claude()
+        self.op_local = OpcaoIA("Minha conta Claude (sem custo por serviço)",
+                                "Usa o Claude Code deste computador com o login da sua assinatura. "
+                                + (f"Encontrado em: {local}" if local else "Claude Code não encontrado neste computador."))
+        self.claude = QLineEdit(cfg.caminho_claude)
+        self.claude.setPlaceholderText("automático (deixe em branco)")
+        bcp = botao("", "pasta", tam=16); bcp.clicked.connect(self._escolher_claude)
+        h = QHBoxLayout(); h.addWidget(self.claude); h.addWidget(bcp)
+        w = QWidget(); w.setLayout(h); h.setContentsMargins(0, 0, 0, 0)
+        self.op_local.campo("Executável do Claude Code (opcional)", w)
+
+        self.op_api = OpcaoIA("Chave de API da Anthropic (cobrança por uso)",
+                              "Para computadores sem o Claude Code. Crie a chave em console.anthropic.com; "
+                              "ela fica salva criptografada neste computador.\n"
+                              "Econômico: cerca de US$ 0,02 por serviço  •  Máxima qualidade: cerca de US$ 0,50 a 1,00.")
+        self.api_chave = QLineEdit(); self.api_chave.setEchoMode(QLineEdit.Password)
+        self.api_chave.setPlaceholderText("Chave já configurada (deixe em branco para manter)"
+                                          if segredo.decifrar(cfg.api_chave) else "sk-ant-…")
+        self.op_api.campo("Chave", self.api_chave)
+        seg = QFrame(); seg.setObjectName("segmentos")
+        sh = QHBoxLayout(seg); sh.setContentsMargins(3, 3, 3, 3); sh.setSpacing(2)
+        self.grupo_qual = QButtonGroup(self)
+        self.bt_eco = botao("Econômico (Haiku)"); self.bt_max = botao("Máxima qualidade (Opus)")
+        for i, b in enumerate((self.bt_eco, self.bt_max)):
+            b.setObjectName("segmento"); b.setCheckable(True); self.grupo_qual.addButton(b, i); sh.addWidget(b)
+        (self.bt_eco if cfg.api_qualidade == "economico" else self.bt_max).setChecked(True)
+        lin = QHBoxLayout(); lin.setContentsMargins(0, 0, 0, 0); lin.addWidget(seg); lin.addStretch()
+        w = QWidget(); w.setLayout(lin)
+        self.op_api.campo("Qualidade", w)
+
+        self.op_foundry = OpcaoIA("Azure · Claude no Microsoft Foundry (conta da empresa)",
+                                  "Usa os modelos Claude implantados no Microsoft Foundry, com a cobrança na "
+                                  "assinatura Azure da empresa. Os dados estão no portal do Foundry, na implantação "
+                                  "do modelo (Endpoint, Key e nome da implantação).")
+        self.f_endpoint = QLineEdit(cfg.foundry_endpoint)
+        self.f_endpoint.setPlaceholderText("https://meu-recurso.services.ai.azure.com/anthropic/v1/messages  ou  meu-recurso")
+        self.op_foundry.campo("Endereço (Endpoint) ou nome do recurso", self.f_endpoint)
+        self.f_chave = QLineEdit(); self.f_chave.setEchoMode(QLineEdit.Password)
+        self.f_chave.setPlaceholderText("Chave já configurada (deixe em branco para manter)"
+                                        if segredo.decifrar(cfg.foundry_chave) else "Key do portal do Foundry")
+        self.op_foundry.campo("Chave (Key)", self.f_chave)
+        self.f_impl = QLineEdit(cfg.foundry_implantacao); self.f_impl.setPlaceholderText("ex.: claude-opus-5-5")
+        self.op_foundry.campo("Nome da implantação (deployment)", self.f_impl)
+
+        self.grupo_ia = QButtonGroup(self)
+        for op, chave in ((self.op_local, "claude_local"), (self.op_api, "claude_api"), (self.op_foundry, "foundry")):
+            self.grupo_ia.addButton(op.radio); op.radio.setProperty("chave", chave)
+            v.addWidget(op)
+            if cfg.provedor_ia == chave:
+                op.radio.setChecked(True)
+        if not self.grupo_ia.checkedButton():
+            self.op_local.radio.setChecked(True)
+        h = QHBoxLayout(); h.addStretch()
+        bt = botao("Testar conexão", "play", tam=14); bt.clicked.connect(self._testar); h.addWidget(bt)
+        v.addLayout(h)
+
+        # ---------------------------------------------------------- geral
+        v.addSpacing(8)
+        v.addWidget(rotulo("Geral", "titulo_cartao"))
+        f = QFormLayout(); f.setVerticalSpacing(10); f.setHorizontalSpacing(16)
         self.tema = QComboBox(); self.tema.addItem("Claro", "claro"); self.tema.addItem("Escuro", "escuro")
         self.tema.setCurrentIndex(max(0, self.tema.findData(cfg.tema)))
         f.addRow("Tema:", self.tema)
@@ -827,20 +1038,6 @@ class DialogoConfig(QDialog):
         bp = botao("", "pasta", tam=16); bp.clicked.connect(self._escolher_pasta)
         h = QHBoxLayout(); h.addWidget(self.pasta); h.addWidget(bp)
         f.addRow("Pasta dos serviços:", h)
-        self.provedor = QComboBox()
-        self.provedor.addItem("Claude local (Claude Code neste computador)", "claude_local")
-        self.provedor.addItem("API da Anthropic (em breve)", "claude_api")
-        self.provedor.model().item(1).setEnabled(False)
-        f.addRow("Inteligência artificial:", self.provedor)
-        self.claude = QLineEdit(cfg.caminho_claude)
-        self.claude.setPlaceholderText(f"automático: {cfg.claude() or 'não encontrado'}")
-        bcp = botao("", "pasta", tam=16); bcp.clicked.connect(self._escolher_claude)
-        bc = botao("Testar"); bc.clicked.connect(self._testar)
-        h = QHBoxLayout(); h.addWidget(self.claude); h.addWidget(bcp); h.addWidget(bc)
-        f.addRow("Executável do Claude:", h)
-        self.modelo = QLineEdit(cfg.modelo_claude)
-        self.modelo.setPlaceholderText("padrão do Claude Code (ex.: opus, sonnet)")
-        f.addRow("Modelo do Claude:", self.modelo)
         self.whisper = QComboBox()
         for m, d in (("base", "base – mais rápido"), ("small", "small – equilibrado (recomendado)"),
                      ("medium", "medium – mais preciso, mais lento"), ("large-v3", "large-v3 – máxima precisão")):
@@ -853,11 +1050,15 @@ class DialogoConfig(QDialog):
         f.addRow("Tempo máximo da IA:", self.timeout)
         self.ffmpeg = QLineEdit(cfg.caminho_ffmpeg); self.ffmpeg.setPlaceholderText("automático")
         f.addRow("Executável do ffmpeg:", self.ffmpeg)
-        bb = QDialogButtonBox()
-        ok = botao("Salvar", None, "primario"); bb.addButton(ok, QDialogButtonBox.AcceptRole)
-        bb.addButton(botao("Cancelar"), QDialogButtonBox.RejectRole)
-        bb.accepted.connect(self._ok); bb.rejected.connect(self.reject)
-        f.addRow(bb)
+        v.addLayout(f)
+        v.addStretch()
+        raiz.addWidget(pagina_rolavel(conteudo), 1)
+
+        rod = QHBoxLayout(); rod.setContentsMargins(28, 10, 28, 20); rod.addStretch()
+        bc = botao("Cancelar"); bc.clicked.connect(self.reject)
+        bs = botao("Salvar", None, "primario"); bs.clicked.connect(self._ok)
+        rod.addWidget(bc); rod.addWidget(bs)
+        raiz.addLayout(rod)
 
     def _escolher_pasta(self):
         d = QFileDialog.getExistingDirectory(self, "Pasta dos serviços", self.pasta.text())
@@ -871,25 +1072,63 @@ class DialogoConfig(QDialog):
             self.claude.setText(arq)
 
     def _aplicar(self, cfg: Config):
+        from . import segredo
+        cfg.provedor_ia = self.grupo_ia.checkedButton().property("chave")
+        cfg.caminho_claude = self.claude.text().strip()
+        if self.api_chave.text().strip():
+            cfg.api_chave = segredo.cifrar(self.api_chave.text().strip())
+        cfg.api_qualidade = "economico" if self.bt_eco.isChecked() else "maxima"
+        cfg.foundry_endpoint = self.f_endpoint.text().strip()
+        if self.f_chave.text().strip():
+            cfg.foundry_chave = segredo.cifrar(self.f_chave.text().strip())
+        cfg.foundry_implantacao = self.f_impl.text().strip()
         cfg.tema = self.tema.currentData()
         cfg.pasta_projetos = self.pasta.text().strip()
-        cfg.provedor_ia = self.provedor.currentData()
-        cfg.caminho_claude = self.claude.text().strip()
-        cfg.modelo_claude = self.modelo.text().strip()
         cfg.modelo_whisper = self.whisper.currentData()
         cfg.timeout_ia_min = self.timeout.value()
         cfg.caminho_ffmpeg = self.ffmpeg.text().strip()
 
+    def _validar(self) -> str:
+        from . import segredo
+        p = self.grupo_ia.checkedButton().property("chave")
+        if p == "claude_api" and not (self.api_chave.text().strip() or segredo.decifrar(self.cfg.api_chave)):
+            return "Informe a chave de API da Anthropic."
+        if p == "foundry":
+            if not self.f_endpoint.text().strip():
+                return "Informe o endereço (Endpoint) ou o nome do recurso do Microsoft Foundry."
+            if not (self.f_chave.text().strip() or segredo.decifrar(self.cfg.foundry_chave)):
+                return "Informe a chave (Key) do Microsoft Foundry."
+            if not self.f_impl.text().strip():
+                return "Informe o nome da implantação (deployment) do Microsoft Foundry."
+        return ""
+
     def _testar(self):
+        erro = self._validar()
+        if erro:
+            QMessageBox.warning(self, "Configurações", erro); return
         tmp = Config(**vars(self.cfg))
         self._aplicar(tmp)
+        prov = criar_provedor(tmp)
+        QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            v = criar_provedor(tmp).verificar()
-            QMessageBox.information(self, "Claude", f"Claude Code encontrado: {v}\n{tmp.claude()}")
+            if tmp.provedor_ia == "claude_local":
+                msg = f"Claude Code encontrado: {prov.verificar()}\n{tmp.claude()}"
+            else:
+                msg = prov.testar_conexao()
         except ErroIA as e:
-            mostrar_erro_claude(self, str(e))
+            QApplication.restoreOverrideCursor()
+            if tmp.provedor_ia == "claude_local":
+                mostrar_erro_claude(self, str(e))
+            else:
+                QMessageBox.warning(self, "Testar conexão", str(e))
+            return
+        QApplication.restoreOverrideCursor()
+        QMessageBox.information(self, "Testar conexão", msg)
 
     def _ok(self):
+        erro = self._validar()
+        if erro:
+            QMessageBox.warning(self, "Configurações", erro); return
         self._aplicar(self.cfg)
         self.cfg.salvar()
         self.accept()
@@ -904,6 +1143,7 @@ class Janela(QMainWindow):
         if marca.icone().exists():
             self.setWindowIcon(QIcon(str(marca.icone())))
         self.resize(1240, 800)
+        self.setMinimumSize(1100, 660)         # abaixo disso os botões das telas não cabem
         self.projeto: Projeto | None = None
         self.thread: QThread | None = None
         self.trab: Trabalhador | None = None
@@ -1104,7 +1344,9 @@ class Janela(QMainWindow):
 
     def _criar(self, origem, nome, solic, tipo="arquivo"):
         try:
-            if tipo == "link":
+            if tipo == "chamado":
+                self.projeto = Projeto.criar_de_chamado(self.cfg.pasta_projetos, nome, origem, solic)
+            elif tipo == "link":
                 self.projeto = Projeto.criar_de_link(self.cfg.pasta_projetos, nome, origem, solic)
             else:
                 self.projeto = Projeto.criar(self.cfg.pasta_projetos, nome, origem, solic)

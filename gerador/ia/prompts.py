@@ -55,6 +55,46 @@ Nesta primeira análise, "decisoes" deve ser uma lista vazia.
 Responda apenas com o JSON no formato pedido."""
 
 
+def analise_chamado(nome: str, solicitante: str, numero: str, texto_chamado: str, imagens: list[dict]) -> str:
+    lista = "\n".join(f"- telas_grade/{i['arquivo']} ({i['largura']}x{i['altura']} px, anexada em: {i['evento']})"
+                      for i in imagens) or "(o chamado não tem imagens)"
+    return f"""Você é analista de sistemas da TID Software. A equipe de solicitações atendeu um chamado
+de cliente sobre o sistema SCI e precisa abrir o serviço (alteração ou nova funcionalidade) para o
+desenvolvimento. Sua tarefa é entender o serviço a partir do histórico do chamado e preparar a especificação.
+
+Nome dado ao serviço: {nome}
+Número do chamado: {numero or "[não identificado]"}
+Solicitante informado no programa: {solicitante or "[não informado]"}
+
+Sobre o histórico abaixo:
+- Cada evento é uma mensagem ou registro do chamado: "Comentário" (nota interna da equipe TID),
+  "Resposta enviada" (TID para o cliente), "Resposta do solicitante" (cliente para a TID),
+  mudanças de situação etc.
+- A ordem dos eventos NÃO é garantidamente cronológica. Use o conteúdo e as datas citadas
+  (ex.: "Em 9 de nov. de 2026 … escreveu:") para entender a sequência da conversa.
+- O que vale é o que ficou ACORDADO com o cliente: se a TID propôs uma solução e o cliente
+  concordou, essa é a solução a especificar (e não o pedido original).
+- Um "Comentário" interno pode já trazer rascunho de abertura (Propósito, Solicitante, Caminho,
+  Cliente, App.). Use essas informações. O solicitante é quem pediu do lado do cliente; se o
+  programa informou um solicitante, ele prevalece.
+
+Histórico do chamado:
+{texto_chamado}
+
+Imagens anexadas ao chamado (capturas de tela, planilhas…). Abra TODAS com a ferramenta Read antes de responder:
+{lista}
+{PADRAO_TID}
+{REGRAS_GERAIS.replace("dito no vídeo", "registrado no chamado")}
+Particularidades desta fonte (chamado):
+- As figuras devem ser escolhidas entre as imagens do chamado acima (campo "tela" = nome do arquivo,
+  ex.: imagem_01.png). Use as que ajudam a entender o serviço; podem ser menos de 3. Se a imagem já
+  estiver recortada e destacada, use "recorte": null e "destaques": [].
+- "decisoes": registre o que foi combinado com o cliente no chamado (pergunta/proposta e a resposta dele).
+- O chamado costuma trazer tudo o que é preciso. Faça perguntas SOMENTE se faltar algo que impeça
+  a implementação ou os testes; se não faltar nada, "perguntas" deve ser uma lista vazia.
+Responda apenas com o JSON no formato pedido."""
+
+
 def analise_final(analise: dict, respostas: list[dict], solicitante: str) -> str:
     resp = "\n".join(f"- {r['id']}: {r['pergunta']}\n  Resposta: {r['resposta']}" for r in respostas)
     return f"""Você é analista de sistemas da TID Software. Abaixo está a análise inicial de um
