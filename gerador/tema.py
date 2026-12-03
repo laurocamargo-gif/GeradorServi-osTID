@@ -169,6 +169,17 @@ QFrame#segmentos {{ background: {t['superficie2']}; border-radius: 10px; }}
 QPushButton#segmento {{ background: transparent; border: none; color: {t['suave']}; padding: 7px 16px; border-radius: 8px; }}
 QPushButton#segmento:hover {{ color: {t['texto']}; }}
 QPushButton#segmento:checked {{ background: {t['superficie']}; color: {t['texto']}; border: 1px solid {t['borda']}; }}
+QFrame#opcao {{ background: {t['superficie']}; border: 1px solid {t['borda']}; border-radius: 12px; }}
+QFrame#opcao[sel="true"] {{ border: 2px solid {t['primaria']}; }}
+QWidget#dialogo {{ background: {t['superficie']}; }}
+QRadioButton {{ spacing: 10px; }}
+QRadioButton::indicator {{ width: 16px; height: 16px; border-radius: 10px; border: 2px solid {t['borda_forte']};
+    background: {t['superficie']}; }}
+QRadioButton::indicator:hover {{ border-color: {t['primaria']}; }}
+QRadioButton::indicator:checked {{ border: 6px solid {t['primaria']}; background: {t['primaria_texto']}; width: 8px; height: 8px; }}
+QLineEdit:disabled, QComboBox:disabled {{ background: {t['superficie2']}; color: {t['fraco']}; border-color: {t['borda']}; }}
+QPushButton#segmento:disabled {{ color: {t['fraco']}; }}
+QPushButton#segmento:checked:disabled {{ background: {t['superficie2']}; color: {t['fraco']}; border-color: {t['borda']}; }}
 QFrame#painel_link {{ background: {t['superficie2']}; border: none; border-radius: 12px; }}
 
 /* etiquetas de status */

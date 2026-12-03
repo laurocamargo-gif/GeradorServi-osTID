@@ -5,3 +5,4 @@ Pillow==13.0.0
 numpy==2.5.3
 Send2Trash==1.8.3
 yt-dlp==2026.10.26
+anthropic==2.15.0

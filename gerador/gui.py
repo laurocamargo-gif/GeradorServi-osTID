@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
     QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy,
-    QButtonGroup, QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
+    QButtonGroup, QRadioButton, QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from . import __version__, chamado, download, marca, tema, video
@@ -921,13 +921,116 @@ class PaginaVazia(Pagina):
 
 
 # ====================================================================== configurações
+class OpcaoIA(QFrame):
+    """Cartão de uma opção de IA: botão de rádio, título, explicação e campos próprios."""
+
+    def __init__(self, titulo: str, texto: str):
+        super().__init__()
+        self.setObjectName("opcao")
+        v = QVBoxLayout(self); v.setContentsMargins(16, 14, 16, 14); v.setSpacing(6)
+        self.radio = QRadioButton(titulo)
+        self.radio.setStyleSheet("font-weight:600; font-size:10.5pt; background:transparent")
+        v.addWidget(self.radio)
+        self.texto = rotulo(texto, "suave", True); self.texto.setContentsMargins(26, 0, 0, 0)
+        self.texto.setStyleSheet("background:transparent")
+        v.addWidget(self.texto)
+        self.campos = QWidget(); self.campos.setStyleSheet("background:transparent")
+        self.cv = QVBoxLayout(self.campos); self.cv.setContentsMargins(26, 6, 0, 0); self.cv.setSpacing(6)
+        v.addWidget(self.campos)
+        self.radio.toggled.connect(self._marcar)
+        self._marcar(False)
+
+    def campo(self, rotulo_txt: str, w: QWidget):
+        self.cv.addWidget(rotulo(rotulo_txt, "suave"))
+        self.cv.addWidget(w)
+
+    def _marcar(self, sim: bool):
+        self.setProperty("sel", "true" if sim else "false")
+        self.style().unpolish(self); self.style().polish(self)
+        self.campos.setEnabled(sim)
+
+    def mousePressEvent(self, e):
+        self.radio.setChecked(True)
+        super().mousePressEvent(e)
+
+
 class DialogoConfig(QDialog):
     def __init__(self, cfg: Config, pai=None):
+        from . import segredo
         super().__init__(pai)
         self.cfg = cfg
         self.setWindowTitle("Configurações")
-        self.setMinimumWidth(620)
-        f = QFormLayout(self); f.setContentsMargins(24, 24, 24, 24); f.setVerticalSpacing(12); f.setHorizontalSpacing(16)
+        self.setMinimumWidth(640)
+        self.resize(680, 760)
+        raiz = QVBoxLayout(self); raiz.setContentsMargins(0, 0, 0, 0)
+        conteudo = QWidget(); conteudo.setObjectName("dialogo")
+        v = QVBoxLayout(conteudo); v.setContentsMargins(28, 24, 28, 12); v.setSpacing(10)
+
+        # ---------------------------------------------------------- IA
+        v.addWidget(rotulo("Inteligência artificial", "titulo_cartao"))
+        v.addWidget(rotulo("A especificação é redigida pela IA Claude, da Anthropic. Só o texto da transcrição "
+                           "(ou do chamado) e as telas capturadas são enviados; o vídeo e o áudio nunca saem "
+                           "do computador.", "suave", True))
+        local = cfg.claude()
+        self.op_local = OpcaoIA("Minha conta Claude (sem custo por serviço)",
+                                "Usa o Claude Code deste computador com o login da sua assinatura. "
+                                + (f"Encontrado em: {local}" if local else "Claude Code não encontrado neste computador."))
+        self.claude = QLineEdit(cfg.caminho_claude)
+        self.claude.setPlaceholderText("automático (deixe em branco)")
+        bcp = botao("", "pasta", tam=16); bcp.clicked.connect(self._escolher_claude)
+        h = QHBoxLayout(); h.addWidget(self.claude); h.addWidget(bcp)
+        w = QWidget(); w.setLayout(h); h.setContentsMargins(0, 0, 0, 0)
+        self.op_local.campo("Executável do Claude Code (opcional)", w)
+
+        self.op_api = OpcaoIA("Chave de API da Anthropic (cobrança por uso)",
+                              "Para computadores sem o Claude Code. Crie a chave em console.anthropic.com; "
+                              "ela fica salva criptografada neste computador.\n"
+                              "Econômico: cerca de US$ 0,02 por serviço  •  Máxima qualidade: cerca de US$ 0,50 a 1,00.")
+        self.api_chave = QLineEdit(); self.api_chave.setEchoMode(QLineEdit.Password)
+        self.api_chave.setPlaceholderText("Chave já configurada (deixe em branco para manter)"
+                                          if segredo.decifrar(cfg.api_chave) else "sk-ant-…")
+        self.op_api.campo("Chave", self.api_chave)
+        seg = QFrame(); seg.setObjectName("segmentos")
+        sh = QHBoxLayout(seg); sh.setContentsMargins(3, 3, 3, 3); sh.setSpacing(2)
+        self.grupo_qual = QButtonGroup(self)
+        self.bt_eco = botao("Econômico (Haiku)"); self.bt_max = botao("Máxima qualidade (Opus)")
+        for i, b in enumerate((self.bt_eco, self.bt_max)):
+            b.setObjectName("segmento"); b.setCheckable(True); self.grupo_qual.addButton(b, i); sh.addWidget(b)
+        (self.bt_eco if cfg.api_qualidade == "economico" else self.bt_max).setChecked(True)
+        lin = QHBoxLayout(); lin.setContentsMargins(0, 0, 0, 0); lin.addWidget(seg); lin.addStretch()
+        w = QWidget(); w.setLayout(lin)
+        self.op_api.campo("Qualidade", w)
+
+        self.op_foundry = OpcaoIA("Azure · Claude no Microsoft Foundry (conta da empresa)",
+                                  "Usa os modelos Claude implantados no Microsoft Foundry, com a cobrança na "
+                                  "assinatura Azure da empresa. Os dados estão no portal do Foundry, na implantação "
+                                  "do modelo (Endpoint, Key e nome da implantação).")
+        self.f_endpoint = QLineEdit(cfg.foundry_endpoint)
+        self.f_endpoint.setPlaceholderText("https://meu-recurso.services.ai.azure.com/anthropic/v1/messages  ou  meu-recurso")
+        self.op_foundry.campo("Endereço (Endpoint) ou nome do recurso", self.f_endpoint)
+        self.f_chave = QLineEdit(); self.f_chave.setEchoMode(QLineEdit.Password)
+        self.f_chave.setPlaceholderText("Chave já configurada (deixe em branco para manter)"
+                                        if segredo.decifrar(cfg.foundry_chave) else "Key do portal do Foundry")
+        self.op_foundry.campo("Chave (Key)", self.f_chave)
+        self.f_impl = QLineEdit(cfg.foundry_implantacao); self.f_impl.setPlaceholderText("ex.: claude-opus-5-5")
+        self.op_foundry.campo("Nome da implantação (deployment)", self.f_impl)
+
+        self.grupo_ia = QButtonGroup(self)
+        for op, chave in ((self.op_local, "claude_local"), (self.op_api, "claude_api"), (self.op_foundry, "foundry")):
+            self.grupo_ia.addButton(op.radio); op.radio.setProperty("chave", chave)
+            v.addWidget(op)
+            if cfg.provedor_ia == chave:
+                op.radio.setChecked(True)
+        if not self.grupo_ia.checkedButton():
+            self.op_local.radio.setChecked(True)
+        h = QHBoxLayout(); h.addStretch()
+        bt = botao("Testar conexão", "play", tam=14); bt.clicked.connect(self._testar); h.addWidget(bt)
+        v.addLayout(h)
+
+        # ---------------------------------------------------------- geral
+        v.addSpacing(8)
+        v.addWidget(rotulo("Geral", "titulo_cartao"))
+        f = QFormLayout(); f.setVerticalSpacing(10); f.setHorizontalSpacing(16)
         self.tema = QComboBox(); self.tema.addItem("Claro", "claro"); self.tema.addItem("Escuro", "escuro")
         self.tema.setCurrentIndex(max(0, self.tema.findData(cfg.tema)))
         f.addRow("Tema:", self.tema)
@@ -935,20 +1038,6 @@ class DialogoConfig(QDialog):
         bp = botao("", "pasta", tam=16); bp.clicked.connect(self._escolher_pasta)
         h = QHBoxLayout(); h.addWidget(self.pasta); h.addWidget(bp)
         f.addRow("Pasta dos serviços:", h)
-        self.provedor = QComboBox()
-        self.provedor.addItem("Claude local (Claude Code neste computador)", "claude_local")
-        self.provedor.addItem("API da Anthropic (em breve)", "claude_api")
-        self.provedor.model().item(1).setEnabled(False)
-        f.addRow("Inteligência artificial:", self.provedor)
-        self.claude = QLineEdit(cfg.caminho_claude)
-        self.claude.setPlaceholderText(f"automático: {cfg.claude() or 'não encontrado'}")
-        bcp = botao("", "pasta", tam=16); bcp.clicked.connect(self._escolher_claude)
-        bc = botao("Testar"); bc.clicked.connect(self._testar)
-        h = QHBoxLayout(); h.addWidget(self.claude); h.addWidget(bcp); h.addWidget(bc)
-        f.addRow("Executável do Claude:", h)
-        self.modelo = QLineEdit(cfg.modelo_claude)
-        self.modelo.setPlaceholderText("padrão do Claude Code (ex.: opus, sonnet)")
-        f.addRow("Modelo do Claude:", self.modelo)
         self.whisper = QComboBox()
         for m, d in (("base", "base – mais rápido"), ("small", "small – equilibrado (recomendado)"),
                      ("medium", "medium – mais preciso, mais lento"), ("large-v3", "large-v3 – máxima precisão")):
@@ -961,11 +1050,15 @@ class DialogoConfig(QDialog):
         f.addRow("Tempo máximo da IA:", self.timeout)
         self.ffmpeg = QLineEdit(cfg.caminho_ffmpeg); self.ffmpeg.setPlaceholderText("automático")
         f.addRow("Executável do ffmpeg:", self.ffmpeg)
-        bb = QDialogButtonBox()
-        ok = botao("Salvar", None, "primario"); bb.addButton(ok, QDialogButtonBox.AcceptRole)
-        bb.addButton(botao("Cancelar"), QDialogButtonBox.RejectRole)
-        bb.accepted.connect(self._ok); bb.rejected.connect(self.reject)
-        f.addRow(bb)
+        v.addLayout(f)
+        v.addStretch()
+        raiz.addWidget(pagina_rolavel(conteudo), 1)
+
+        rod = QHBoxLayout(); rod.setContentsMargins(28, 10, 28, 20); rod.addStretch()
+        bc = botao("Cancelar"); bc.clicked.connect(self.reject)
+        bs = botao("Salvar", None, "primario"); bs.clicked.connect(self._ok)
+        rod.addWidget(bc); rod.addWidget(bs)
+        raiz.addLayout(rod)
 
     def _escolher_pasta(self):
         d = QFileDialog.getExistingDirectory(self, "Pasta dos serviços", self.pasta.text())
@@ -979,25 +1072,63 @@ class DialogoConfig(QDialog):
             self.claude.setText(arq)
 
     def _aplicar(self, cfg: Config):
+        from . import segredo
+        cfg.provedor_ia = self.grupo_ia.checkedButton().property("chave")
+        cfg.caminho_claude = self.claude.text().strip()
+        if self.api_chave.text().strip():
+            cfg.api_chave = segredo.cifrar(self.api_chave.text().strip())
+        cfg.api_qualidade = "economico" if self.bt_eco.isChecked() else "maxima"
+        cfg.foundry_endpoint = self.f_endpoint.text().strip()
+        if self.f_chave.text().strip():
+            cfg.foundry_chave = segredo.cifrar(self.f_chave.text().strip())
+        cfg.foundry_implantacao = self.f_impl.text().strip()
         cfg.tema = self.tema.currentData()
         cfg.pasta_projetos = self.pasta.text().strip()
-        cfg.provedor_ia = self.provedor.currentData()
-        cfg.caminho_claude = self.claude.text().strip()
-        cfg.modelo_claude = self.modelo.text().strip()
         cfg.modelo_whisper = self.whisper.currentData()
         cfg.timeout_ia_min = self.timeout.value()
         cfg.caminho_ffmpeg = self.ffmpeg.text().strip()
 
+    def _validar(self) -> str:
+        from . import segredo
+        p = self.grupo_ia.checkedButton().property("chave")
+        if p == "claude_api" and not (self.api_chave.text().strip() or segredo.decifrar(self.cfg.api_chave)):
+            return "Informe a chave de API da Anthropic."
+        if p == "foundry":
+            if not self.f_endpoint.text().strip():
+                return "Informe o endereço (Endpoint) ou o nome do recurso do Microsoft Foundry."
+            if not (self.f_chave.text().strip() or segredo.decifrar(self.cfg.foundry_chave)):
+                return "Informe a chave (Key) do Microsoft Foundry."
+            if not self.f_impl.text().strip():
+                return "Informe o nome da implantação (deployment) do Microsoft Foundry."
+        return ""
+
     def _testar(self):
+        erro = self._validar()
+        if erro:
+            QMessageBox.warning(self, "Configurações", erro); return
         tmp = Config(**vars(self.cfg))
         self._aplicar(tmp)
+        prov = criar_provedor(tmp)
+        QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            v = criar_provedor(tmp).verificar()
-            QMessageBox.information(self, "Claude", f"Claude Code encontrado: {v}\n{tmp.claude()}")
+            if tmp.provedor_ia == "claude_local":
+                msg = f"Claude Code encontrado: {prov.verificar()}\n{tmp.claude()}"
+            else:
+                msg = prov.testar_conexao()
         except ErroIA as e:
-            mostrar_erro_claude(self, str(e))
+            QApplication.restoreOverrideCursor()
+            if tmp.provedor_ia == "claude_local":
+                mostrar_erro_claude(self, str(e))
+            else:
+                QMessageBox.warning(self, "Testar conexão", str(e))
+            return
+        QApplication.restoreOverrideCursor()
+        QMessageBox.information(self, "Testar conexão", msg)
 
     def _ok(self):
+        erro = self._validar()
+        if erro:
+            QMessageBox.warning(self, "Configurações", erro); return
         self._aplicar(self.cfg)
         self.cfg.salvar()
         self.accept()

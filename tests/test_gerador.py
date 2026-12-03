@@ -297,3 +297,63 @@ def test_pipeline_a_partir_de_chamado(tmp_path, arquivo_chamado, monkeypatch):
     p = Projeto.abrir(p.pasta)
     d = Document(p.pasta / p.dados["documento"])
     assert any("Chamado 99999" in c.text for t in d.tables for r in t.rows for c in r.cells)
+
+
+# ---------------------------------------------------------------- IA pela API (sem chamadas reais)
+def test_esquema_compativel_com_saida_estruturada():
+    from gerador.ia import esquema
+    from gerador.ia.claude_api import esquema_para_api
+    s = json.dumps(esquema_para_api(esquema.ANALISE))
+    assert "minItems" not in s and "maxItems" not in s and '"type": [' not in s
+    assert esquema.ANALISE["properties"]["passos"]["items"]["properties"]["figura"]["type"] == ["object", "null"]  # original intacto
+
+
+def test_endpoint_foundry():
+    from gerador.ia.claude_api import normalizar_endpoint
+    assert normalizar_endpoint("https://tid-x.services.ai.azure.com/anthropic/v1/messages") == \
+        {"base_url": "https://tid-x.services.ai.azure.com/anthropic/"}
+    assert normalizar_endpoint("tid-x") == {"resource": "tid-x"}
+    assert normalizar_endpoint("") == {}
+
+
+def test_chave_criptografada_e_provedores():
+    from gerador import segredo
+    from gerador.ia import criar_provedor
+    from gerador.ia.claude_api import ClaudeAPI
+    c = segredo.cifrar("sk-ant-123")
+    assert "sk-ant-123" not in c and segredo.decifrar(c) == "sk-ant-123"
+    assert segredo.decifrar("lixo") == ""
+    cfg = Config(provedor_ia="claude_api", api_chave=c, api_qualidade="economico")
+    p = criar_provedor(cfg)
+    assert isinstance(p, ClaudeAPI) and p.modelo == "claude-haiku-5-5" and p.chave == "sk-ant-123"
+    cfg = Config(provedor_ia="foundry", foundry_chave=c, foundry_endpoint="rec", foundry_implantacao="claude-opus-5-5")
+    assert criar_provedor(cfg).modelo == "claude-opus-5-5"
+
+
+def test_api_anexa_telas_e_le_json(tmp_path, monkeypatch):
+    from types import SimpleNamespace as NS
+    from gerador.ia.claude_api import ClaudeAPI
+    (tmp_path / "telas_grade").mkdir()
+    shutil.copy(next((FIX / "telas").glob("*.png")), tmp_path / "telas_grade" / "tela_00010.png")
+    enviado = {}
+
+    class Fluxo:
+        def __init__(self, **kw): enviado.update(kw)
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def get_final_message(self):
+            return NS(model="claude-opus-5-5", stop_reason="end_turn", usage=None,
+                      content=[NS(type="text", text='{"ok": true}')])
+
+    cliente = NS(messages=NS(stream=lambda **kw: Fluxo(**kw)),
+                 beta=NS(messages=NS(stream=lambda **kw: Fluxo(**kw))))
+    p = ClaudeAPI("anthropic", "sk-ant-x", "claude-opus-5-5")
+    monkeypatch.setattr(p, "_cliente", lambda: cliente)
+    r = p.gerar_json("Telas. Abra TODAS com a ferramenta Read antes de responder:\n- telas_grade/tela_00010.png",
+                     {"type": "object"}, tmp_path, tmp_path / "ia" / "x.log")
+    assert r == {"ok": True}
+    blocos = enviado["messages"][0]["content"]
+    assert "ferramenta Read" not in blocos[0]["text"]
+    assert [b["type"] for b in blocos] == ["text", "text", "image"]
+    assert enviado["output_config"]["format"]["type"] == "json_schema"
+    assert enviado["fallbacks"] == "default"            # Opus pela API direta: modelo de reserva ligado
