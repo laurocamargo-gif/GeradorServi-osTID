@@ -81,7 +81,8 @@ class Projeto:
         return p
 
     @classmethod
-    def criar_de_chamado(cls, pasta_base: str, nome: str, arquivo: str, solicitante: str = "") -> "Projeto":
+    def criar_de_chamado(cls, pasta_base: str, nome: str, arquivo: str, solicitante: str = "",
+                         sugestoes: bool = False) -> "Projeto":
         """Serviço a partir do arquivo de chamado (base64 do histórico em HTML)."""
         pasta = cls._nova_pasta(pasta_base, nome)
         (pasta / "video").rmdir()
@@ -90,6 +91,7 @@ class Projeto:
         shutil.copy2(arquivo, destino)
         dados = cls._dados(nome, solicitante)
         dados["origem_chamado"] = str(destino.relative_to(pasta))
+        dados["chamado_sugestoes"] = bool(sugestoes)   # IA pode sugerir pontos além do chamado
         dados["concluidas"] = ["importado"]
         p = cls(pasta, dados)
         p.salvar()

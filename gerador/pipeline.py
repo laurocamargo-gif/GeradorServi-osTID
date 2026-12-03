@@ -105,7 +105,8 @@ class Pipeline:
         if self.p.tipo == "chamado":
             dados = self.p.ler_json("chamado.json")
             prompt = prompts.analise_chamado(self.p.nome, self.p.dados.get("solicitante", ""), dados["numero"],
-                                             chamado.como_texto(dados), info["telas"], dados.get("campos"))
+                                             chamado.como_texto(dados), info["telas"], dados.get("campos"),
+                                             sugestoes=bool(self.p.dados.get("chamado_sugestoes")))
             self.aviso("O Claude está lendo o chamado e as imagens anexadas. "
                        "Isso costuma levar de 2 a 5 minutos…", None)
         else:
@@ -116,6 +117,8 @@ class Pipeline:
                        "Isso costuma levar de 2 a 6 minutos…", None)
         an = self.ia.gerar_json(prompt, esquema.ANALISE, self.p.pasta, self.p.pasta / "ia" / "analise_inicial.log")
         self._ajustar(an)
+        if self.p.tipo == "chamado" and not self.p.dados.get("chamado_sugestoes"):
+            an["perguntas"] = []        # modo fiel: sem perguntas, o documento sai direto do chamado
         self.p.gravar_json("ia/analise_inicial.json", an)
         self.p.concluir("analisado")
         if not an.get("perguntas"):

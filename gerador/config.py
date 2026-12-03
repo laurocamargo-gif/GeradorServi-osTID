@@ -24,6 +24,7 @@ class Config:
     caminho_ffmpeg: str = ""                # vazio = ffmpeg embutido ou do PATH
     timeout_ia_min: int = 20
     tema: str = "claro"                     # claro | escuro
+    chamado_sugestoes: bool = False         # última escolha de "Sugestões da IA" para chamados
     # API da Anthropic (cobrança por uso)
     api_chave: str = ""                     # criptografada (ver gerador/segredo.py)
     api_qualidade: str = "maxima"           # economico (Haiku 5.5) | maxima (Opus 5.5)

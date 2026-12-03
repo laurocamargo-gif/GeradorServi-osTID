@@ -73,12 +73,28 @@ FIDELIDADE AO CHAMADO (regra mais importante):
   de teste: cubra o que o chamado pede e o comportamento combinado, e um teste de regressão do fluxo
   atual citado no chamado. Não crie critérios nem testes para comportamentos que o chamado não define.
 - Contexto, situação atual e situação desejada: escritos a partir do texto do chamado, sem suposições.
-- Se faltar algo indispensável para implementar ou testar, registre em "perguntas" em vez de supor.
+"""
+
+MODO_FIEL = """
+MODO: FIEL AO CHAMADO (sugestões da IA desligadas)
+- Não faça perguntas: "perguntas" deve ser uma lista vazia.
+- Não sugira nada além do que está no chamado. O que o chamado não define simplesmente não entra.
+"""
+
+MODO_SUGESTOES = """
+MODO: SUGESTÕES DA IA ATIVADAS
+- A abertura, as regras de negócio e a solução continuam fiéis ao chamado (regras acima).
+- Além disso, aponte pontos pertinentes que o chamado não cobre e que afetam a implementação ou os testes:
+  * em "perguntas" (no máximo 8, com uma sugestão de resposta provável em "sugestao"): lacunas como
+    identificação de registros, inclusão x alteração, exceções, limites, permissões, mensagens;
+  * em "casos_teste": cenários de exceção e de limite relevantes, com o texto "(sugestão da IA)" no
+    início do campo "cenario" e referência à pergunta correspondente (Pxx) quando depender dela.
+- Não transforme suposições em regras de negócio: o que não está no chamado vai como pergunta.
 """
 
 
 def analise_chamado(nome: str, solicitante: str, numero: str, texto_chamado: str, imagens: list[dict],
-                    campos: dict | None = None) -> str:
+                    campos: dict | None = None, sugestoes: bool = False) -> str:
     lista = "\n".join(f"- telas_grade/{i['arquivo']} ({i['largura']}x{i['altura']} px, anexada em: {i['evento']})"
                       for i in imagens) or "(o chamado não tem imagens)"
     campos = campos or {}
@@ -95,7 +111,7 @@ transformar o chamado na especificação do serviço, de forma fiel ao que está
 Nome dado ao serviço: {nome}
 Número do chamado: {numero or "[não identificado]"}
 Solicitante informado no programa: {solicitante or "[não informado]"}
-{FIDELIDADE_CHAMADO}
+{FIDELIDADE_CHAMADO}{MODO_SUGESTOES if sugestoes else MODO_FIEL}
 Sobre o histórico abaixo:
 - Cada evento é uma mensagem ou registro do chamado: "Comentário" (nota interna da equipe TID),
   "Resposta enviada" (TID para o cliente), "Resposta do solicitante" (cliente para a TID),
@@ -121,7 +137,7 @@ Formato:
   executáveis, resultado esperado verificável e referência (CAxx).
 - "decisoes": o que foi combinado com o cliente no chamado (proposta/pergunta e a resposta dele,
   citando quem respondeu).
-- "perguntas": só o indispensável que o chamado não responde (no máximo 5); se nada faltar, lista vazia.
+- "perguntas": conforme o MODO acima.
 Responda apenas com o JSON no formato pedido."""
 
 
