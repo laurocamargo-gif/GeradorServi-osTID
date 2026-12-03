@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
     QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy,
-    QButtonGroup, QRadioButton, QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
+    QButtonGroup, QCheckBox, QRadioButton, QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from . import __version__, chamado, download, marca, tema, video
@@ -506,7 +506,7 @@ class Pagina(QWidget):
 
 # ====================================================================== páginas
 class PaginaNovo(Pagina):
-    criar = Signal(str, str, str, str)    # (origem, nome, solicitante, tipo: arquivo|link)
+    criar = Signal(str, str, str, str, bool)   # (origem, nome, solicitante, tipo: arquivo|link|chamado, sugestões)
 
     def __init__(self, cfg: Config):
         super().__init__()
@@ -533,6 +533,21 @@ class PaginaNovo(Pagina):
         self.origens.addWidget(self.area); self.origens.addWidget(self.link); self.origens.addWidget(self.area_chamado)
         self.grupo.idClicked.connect(self.origens.setCurrentIndex)
         cv.addWidget(self.origens)
+        # Só para chamado: deixar a IA sugerir pontos além do que está escrito
+        self.op_sug = QFrame(); self.op_sug.setObjectName("cartao_suave")
+        sv = QVBoxLayout(self.op_sug); sv.setContentsMargins(14, 10, 14, 10); sv.setSpacing(2)
+        self.sugestoes = QCheckBox("Permitir que a IA sugira pontos pertinentes")
+        self.sugestoes.setStyleSheet("font-weight:600; background:transparent")
+        self.sugestoes.setChecked(bool(cfg.chamado_sugestoes))
+        sv.addWidget(self.sugestoes)
+        exp = rotulo("Desligado: a especificação fica fiel ao chamado, sem perguntas nem acréscimos.  "
+                     "Ligado: a IA também pergunta sobre lacunas e sugere casos de exceção nos testes "
+                     "(marcados como sugestão). A abertura sai do chamado nos dois casos.", "suave", True)
+        exp.setContentsMargins(26, 0, 0, 0); exp.setStyleSheet("background:transparent")
+        sv.addWidget(exp)
+        self.op_sug.setVisible(False)
+        self.grupo.idClicked.connect(lambda i: self.op_sug.setVisible(i == 2))
+        cv.addWidget(self.op_sug)
         g = QGridLayout(); g.setHorizontalSpacing(16); g.setVerticalSpacing(6)
         g.addWidget(rotulo("Nome do serviço", "suave"), 0, 0)
         g.addWidget(rotulo("Solicitante", "suave"), 0, 1)
@@ -641,11 +656,13 @@ class PaginaNovo(Pagina):
             self.nome.setFocus()
             return
         tipo = "chamado" if atual is self.area_chamado else ("link" if por_link else "arquivo")
-        self.criar.emit(origem, self.nome.text().strip(), self.solic.text().strip(), tipo)
+        self.criar.emit(origem, self.nome.text().strip(), self.solic.text().strip(), tipo,
+                        tipo == "chamado" and self.sugestoes.isChecked())
 
     def limpar(self):
         self.area.limpar(); self.link.limpar(); self.area_chamado.limpar(); self.nome.clear(); self.solic.clear()
         self.bt_arquivo.setChecked(True); self.origens.setCurrentIndex(0); self._dicas(0)
+        self.op_sug.setVisible(False); self.sugestoes.setChecked(bool(self.cfg.chamado_sugestoes))
 
 
 class PaginaProjeto(Pagina):
@@ -705,6 +722,7 @@ class PaginaProjeto(Pagina):
             partes.append(f"Vídeo via link ({urlparse(p.origem_url).netloc})")
         if p.tipo == "chamado":
             partes.append(f"Fonte: arquivo do chamado ({p.chamado.name})")
+            partes.append("Sugestões da IA: " + ("ligadas" if p.dados.get("chamado_sugestoes") else "desligadas (fiel ao chamado)"))
         try:
             partes.append("Criado em " + datetime.fromisoformat(p.dados["criado_em"]).strftime("%d/%m/%Y %H:%M"))
         except (KeyError, ValueError):
@@ -1342,10 +1360,11 @@ class Janela(QMainWindow):
             return
         self.lista.clearSelection(); self.p_novo.limpar(); self.paginas.setCurrentWidget(self.p_novo)
 
-    def _criar(self, origem, nome, solic, tipo="arquivo"):
+    def _criar(self, origem, nome, solic, tipo="arquivo", sugestoes=False):
         try:
             if tipo == "chamado":
-                self.projeto = Projeto.criar_de_chamado(self.cfg.pasta_projetos, nome, origem, solic)
+                self.projeto = Projeto.criar_de_chamado(self.cfg.pasta_projetos, nome, origem, solic, sugestoes)
+                self.cfg.chamado_sugestoes = sugestoes; self.cfg.salvar()   # lembra a última escolha
             elif tipo == "link":
                 self.projeto = Projeto.criar_de_link(self.cfg.pasta_projetos, nome, origem, solic)
             else:

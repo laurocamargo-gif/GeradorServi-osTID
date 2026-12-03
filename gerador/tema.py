@@ -172,7 +172,12 @@ QPushButton#segmento:checked {{ background: {t['superficie']}; color: {t['texto'
 QFrame#opcao {{ background: {t['superficie']}; border: 1px solid {t['borda']}; border-radius: 12px; }}
 QFrame#opcao[sel="true"] {{ border: 2px solid {t['primaria']}; }}
 QWidget#dialogo {{ background: {t['superficie']}; }}
-QRadioButton {{ spacing: 10px; }}
+QRadioButton, QCheckBox {{ spacing: 10px; }}
+QCheckBox::indicator {{ width: 16px; height: 16px; border-radius: 4px; border: 2px solid {t['borda_forte']};
+    background: {t['superficie']}; }}
+QCheckBox::indicator:hover {{ border-color: {t['primaria']}; }}
+QCheckBox::indicator:checked {{ background: {t['primaria']}; border-color: {t['primaria']};
+    image: url("{_arquivo_svg('check', '#FFFFFF')}"); }}
 QRadioButton::indicator {{ width: 16px; height: 16px; border-radius: 10px; border: 2px solid {t['borda_forte']};
     background: {t['superficie']}; }}
 QRadioButton::indicator:hover {{ border-color: {t['primaria']}; }}

@@ -281,22 +281,46 @@ def test_chamado_invalido(tmp_path):
 
 
 def test_pipeline_a_partir_de_chamado(tmp_path, arquivo_chamado, monkeypatch):
+    """Padrão (sugestões desligadas): fiel ao chamado, sem perguntas, direto ao documento."""
     ia = IAFalsa()
     monkeypatch.setattr(pipeline, "criar_provedor", lambda cfg: ia)
     cfg = Config(pasta_projetos=str(tmp_path / "proj"))
     p = Projeto.criar_de_chamado(cfg.pasta_projetos, "Chamado 99999", str(arquivo_chamado), "")
     assert p.tipo == "chamado" and p.rotulo("transcrito") == "Histórico do chamado lido"
-    with pytest.raises(Interrompido):              # a análise de exemplo tem perguntas
-        Pipeline(p, cfg).executar()
+    assert p.dados["chamado_sugestoes"] is False
+    Pipeline(p, cfg).executar()                     # a análise de exemplo tem perguntas, mas são descartadas
     p = Projeto.abrir(p.pasta)
+    assert p.proxima_etapa() is None and len(ia.chamadas) == 1
     assert (p.pasta / "chamado.txt").exists() and (p.pasta / "telas_grade" / "imagem_01.png").exists()
-    assert "Histórico do chamado" in ia.chamadas[0] and "Empresa Exemplo" in ia.chamadas[0]
-    assert "telas_grade/imagem_01.png" in ia.chamadas[0]
-    Pipeline(p, cfg).salvar_respostas({}, finalizar=True)
-    Pipeline(p, cfg).executar()
-    p = Projeto.abrir(p.pasta)
+    pr = ia.chamadas[0]
+    assert "Histórico do chamado" in pr and "Empresa Exemplo" in pr and "telas_grade/imagem_01.png" in pr
+    assert "FIDELIDADE AO CHAMADO" in pr and "Copie LITERALMENTE" in pr
+    assert "MODO: FIEL AO CHAMADO" in pr and "SUGESTÕES DA IA ATIVADAS" not in pr
+    # a abertura usa literalmente o rascunho escrito no chamado, não o que a IA devolveu
+    abertura = (p.pasta / "saida" / "abertura.txt").read_text(encoding="utf-8")
+    assert "Propósito: Avisar quando o Centro de Custo não for informado" in abertura
+    assert "Caminho: Financeiro > Contas a Pagar > Movimentos > Títulos" in abertura
+    assert "Solicitante: Ana" in abertura and "Tem anexo?: Possui detalhamento" in abertura
     d = Document(p.pasta / p.dados["documento"])
     assert any("Chamado 99999" in c.text for t in d.tables for r in t.rows for c in r.cells)
+    assert not (p.ler_json("ia/analise_final.json") or {}).get("perguntas")
+
+
+def test_pipeline_chamado_com_sugestoes_da_ia(tmp_path, arquivo_chamado, monkeypatch):
+    """Sugestões ligadas: a IA pode perguntar; a abertura continua literal do chamado."""
+    ia = IAFalsa()
+    monkeypatch.setattr(pipeline, "criar_provedor", lambda cfg: ia)
+    cfg = Config(pasta_projetos=str(tmp_path / "proj"))
+    p = Projeto.criar_de_chamado(cfg.pasta_projetos, "Chamado 99999", str(arquivo_chamado), "", sugestoes=True)
+    with pytest.raises(Interrompido):              # para nas perguntas sugeridas
+        Pipeline(p, cfg).executar()
+    assert "SUGESTÕES DA IA ATIVADAS" in ia.chamadas[0] and "MODO: FIEL AO CHAMADO" not in ia.chamadas[0]
+    Pipeline(p, cfg).salvar_respostas({}, finalizar=True)
+    Pipeline(p, cfg).executar()
+    assert "FIDELIDADE AO CHAMADO" in ia.chamadas[1]            # também na análise final
+    p = Projeto.abrir(p.pasta)
+    assert "Propósito: Avisar quando o Centro de Custo não for informado" in \
+        (p.pasta / "saida" / "abertura.txt").read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------- IA pela API (sem chamadas reais)
@@ -357,3 +381,10 @@ def test_api_anexa_telas_e_le_json(tmp_path, monkeypatch):
     assert [b["type"] for b in blocos] == ["text", "text", "image"]
     assert enviado["output_config"]["format"]["type"] == "json_schema"
     assert enviado["fallbacks"] == "default"            # Opus pela API direta: modelo de reserva ligado
+
+
+def test_limpa_aspas_escapadas_da_ia():
+    an = {"contexto": 'botão \\"Importar\\"', "abertura": {"proposito": 'x \\"y\\"'}, "lista": ['\\"z\\"']}
+    limpo = Pipeline._limpar(an)
+    assert limpo["contexto"] == 'botão "Importar"' and limpo["lista"] == ['"z"']
+    assert limpo["abertura"]["proposito"] == 'x "y"'
