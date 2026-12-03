@@ -51,6 +51,7 @@ def _texto(trecho_html: str) -> str:
     t = re.sub(r"<!--.*?-->", "", trecho_html, flags=re.S)
     t = re.sub(r"<(script|style|head)[^>]*>.*?</\1>", "", t, flags=re.S | re.I)
     t = re.sub(r"<img[^>]*>", "", t)
+    t = re.sub(r"<[^>]*$", "", t)            # tag cortada no fim do arquivo (ex.: "…detalhamento</")
     t = re.sub(r"<br\s*/?>|</(p|div|li|tr|h\d|section|blockquote)>", "\n", t, flags=re.I)
     t = html.unescape(re.sub(r"<[^>]+>", "", t)).replace("\xa0", " ")
     linhas = [l.strip() for l in t.splitlines()]
@@ -108,9 +109,11 @@ def extrair(arquivo: Path, pasta_imagens: Path | None = None) -> dict:
                       "evento": eventos[im["evento"]]["titulo"]})
 
     campos = {}
+    texto_todo = "\n".join(e["texto"] for e in eventos)
     for rotulo, chave in (("Cliente", "cliente"), ("Caminho", "caminho"), ("App.", "app"),
-                          ("Solicitante", "solicitante"), ("Propósito", "proposito")):
-        m = re.search(rf"^{re.escape(rotulo)}\s*:\s*(.+)$", "\n".join(e["texto"] for e in eventos), flags=re.M)
+                          ("Solicitante", "solicitante"), ("Propósito", "proposito"),
+                          ("Descrição", "descricao"), ("Tem anexo?", "tem_anexo")):
+        m = re.search(rf"^{re.escape(rotulo)}\s*:\s*(.+)$", texto_todo, flags=re.M)
         if m:
             campos[chave] = m.group(1).strip()
     if not eventos:

@@ -55,47 +55,77 @@ Nesta primeira análise, "decisoes" deve ser uma lista vazia.
 Responda apenas com o JSON no formato pedido."""
 
 
-def analise_chamado(nome: str, solicitante: str, numero: str, texto_chamado: str, imagens: list[dict]) -> str:
+CAMPOS_ABERTURA = (("proposito", "Propósito"), ("solicitante", "Solicitante"), ("caminho", "Caminho"),
+                   ("descricao", "Descrição"), ("tem_anexo", "Tem anexo?"), ("cliente", "Cliente"), ("app", "App."))
+
+FIDELIDADE_CHAMADO = """
+FIDELIDADE AO CHAMADO (regra mais importante):
+- O chamado já define o serviço: a equipe de solicitações fechou com o cliente o que deve ser feito.
+  Especifique exatamente isso. NÃO acrescente funcionalidades, restrições, validações, permissões,
+  situações de registro, telas, campos, exceções, critérios de desempate ou detalhes técnicos que o
+  chamado não mencione, mesmo que pareçam boas práticas.
+- Use as palavras do chamado: nomes de telas, campos, botões, menus, cliente e caminho exatamente
+  como estão escritos nele (ou nas imagens anexadas). Não troque termos nem complete caminhos
+  (ex.: se o caminho termina em "Incluir", não escreva "Incluir/Alterar").
+- Quando a TID propôs uma solução e o cliente aceitou, a solução aceita é o serviço; o pedido original
+  entra só como contexto.
+- Regras de negócio: cada regra deve corresponder a algo dito no chamado. Critérios de aceite e casos
+  de teste: cubra o que o chamado pede e o comportamento combinado, e um teste de regressão do fluxo
+  atual citado no chamado. Não crie critérios nem testes para comportamentos que o chamado não define.
+- Contexto, situação atual e situação desejada: escritos a partir do texto do chamado, sem suposições.
+- Se faltar algo indispensável para implementar ou testar, registre em "perguntas" em vez de supor.
+"""
+
+
+def analise_chamado(nome: str, solicitante: str, numero: str, texto_chamado: str, imagens: list[dict],
+                    campos: dict | None = None) -> str:
     lista = "\n".join(f"- telas_grade/{i['arquivo']} ({i['largura']}x{i['altura']} px, anexada em: {i['evento']})"
                       for i in imagens) or "(o chamado não tem imagens)"
+    campos = campos or {}
+    rascunho = "\n".join(f"- {rot}: {campos[ch]}" for ch, rot in CAMPOS_ABERTURA if campos.get(ch))
+    rascunho = (f"""
+Rascunho de abertura registrado no chamado. Copie LITERALMENTE estes valores para a abertura
+(Propósito, Solicitante, Caminho, Descrição e Tem anexo?, quando presentes), sem reescrever:
+{rascunho}
+""" if rascunho else "")
     return f"""Você é analista de sistemas da TID Software. A equipe de solicitações atendeu um chamado
-de cliente sobre o sistema SCI e precisa abrir o serviço (alteração ou nova funcionalidade) para o
-desenvolvimento. Sua tarefa é entender o serviço a partir do histórico do chamado e preparar a especificação.
+de cliente sobre o sistema SCI e precisa abrir o serviço para o desenvolvimento. Sua tarefa é
+transformar o chamado na especificação do serviço, de forma fiel ao que está registrado nele.
 
 Nome dado ao serviço: {nome}
 Número do chamado: {numero or "[não identificado]"}
 Solicitante informado no programa: {solicitante or "[não informado]"}
-
+{FIDELIDADE_CHAMADO}
 Sobre o histórico abaixo:
 - Cada evento é uma mensagem ou registro do chamado: "Comentário" (nota interna da equipe TID),
   "Resposta enviada" (TID para o cliente), "Resposta do solicitante" (cliente para a TID),
   mudanças de situação etc.
 - A ordem dos eventos NÃO é garantidamente cronológica. Use o conteúdo e as datas citadas
   (ex.: "Em 9 de nov. de 2026 … escreveu:") para entender a sequência da conversa.
-- O que vale é o que ficou ACORDADO com o cliente: se a TID propôs uma solução e o cliente
-  concordou, essa é a solução a especificar (e não o pedido original).
-- Um "Comentário" interno pode já trazer rascunho de abertura (Propósito, Solicitante, Caminho,
-  Cliente, App.). Use essas informações. O solicitante é quem pediu do lado do cliente; se o
-  programa informou um solicitante, ele prevalece.
-
+- Se o programa informou um solicitante, ele prevalece sobre o do chamado.
+{rascunho}
 Histórico do chamado:
 {texto_chamado}
 
 Imagens anexadas ao chamado (capturas de tela, planilhas…). Abra TODAS com a ferramenta Read antes de responder:
 {lista}
 {PADRAO_TID}
-{REGRAS_GERAIS.replace("dito no vídeo", "registrado no chamado")}
-Particularidades desta fonte (chamado):
-- As figuras devem ser escolhidas entre as imagens do chamado acima (campo "tela" = nome do arquivo,
-  ex.: imagem_01.png). Use as que ajudam a entender o serviço; podem ser menos de 3. Se a imagem já
-  estiver recortada e destacada, use "recorte": null e "destaques": [].
-- "decisoes": registre o que foi combinado com o cliente no chamado (pergunta/proposta e a resposta dele).
-- O chamado costuma trazer tudo o que é preciso. Faça perguntas SOMENTE se faltar algo que impeça
-  a implementação ou os testes; se não faltar nada, "perguntas" deve ser uma lista vazia.
+Formato:
+- Escreva em português do Brasil, de forma objetiva.
+- "passos": o caminho até o ponto da alteração, como descrito no chamado, associando a cada passo a
+  imagem do chamado que o mostra (campo "tela" = nome do arquivo, ex.: imagem_01.png). Use só as
+  imagens que ajudam; podem ser menos de 3. Se a imagem já estiver recortada e destacada, use
+  "recorte": null e "destaques": []; senão, destaque (em pixels da imagem original, medindo pela régua
+  vermelha/azul a cada 100 px) o botão/campo citado no chamado.
+- "regras": RN01, RN02…; "criterios": Dado/Quando/Então, CA01…; "casos_teste": CT01… com passos
+  executáveis, resultado esperado verificável e referência (CAxx).
+- "decisoes": o que foi combinado com o cliente no chamado (proposta/pergunta e a resposta dele,
+  citando quem respondeu).
+- "perguntas": só o indispensável que o chamado não responde (no máximo 5); se nada faltar, lista vazia.
 Responda apenas com o JSON no formato pedido."""
 
 
-def analise_final(analise: dict, respostas: list[dict], solicitante: str) -> str:
+def analise_final(analise: dict, respostas: list[dict], solicitante: str, fonte_chamado: bool = False) -> str:
     resp = "\n".join(f"- {r['id']}: {r['pergunta']}\n  Resposta: {r['resposta']}" for r in respostas)
     return f"""Você é analista de sistemas da TID Software. Abaixo está a análise inicial de um
 serviço e as respostas do solicitante para as perguntas que ficaram em aberto.
@@ -108,6 +138,7 @@ Atualize a análise incorporando as respostas:
 - "perguntas" deve ficar vazia;
 - mantenha as figuras (tela, recorte, destaques) como estão, a não ser que uma resposta mude o passo;
 - solicitante: {solicitante or "[informar]"}.
+{FIDELIDADE_CHAMADO if fonte_chamado else ""}
 Se uma resposta estiver vazia ou disser "não sei", mantenha o comportamento sugerido e
 deixe isso claro na decisão.
 {PADRAO_TID}

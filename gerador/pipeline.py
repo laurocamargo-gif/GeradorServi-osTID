@@ -105,7 +105,7 @@ class Pipeline:
         if self.p.tipo == "chamado":
             dados = self.p.ler_json("chamado.json")
             prompt = prompts.analise_chamado(self.p.nome, self.p.dados.get("solicitante", ""), dados["numero"],
-                                             chamado.como_texto(dados), info["telas"])
+                                             chamado.como_texto(dados), info["telas"], dados.get("campos"))
             self.aviso("O Claude está lendo o chamado e as imagens anexadas. "
                        "Isso costuma levar de 2 a 5 minutos…", None)
         else:
@@ -139,7 +139,8 @@ class Pipeline:
                   "resposta": (resp.get(q["id"]) or "").strip() or f"(sem resposta; manter sugestão: {q['sugestao']})"}
                  for q in an["perguntas"]]
         self.aviso("O Claude está incorporando as respostas na especificação…", None)
-        final = self.ia.gerar_json(prompts.analise_final(an, lista, self.p.dados.get("solicitante", "")),
+        final = self.ia.gerar_json(prompts.analise_final(an, lista, self.p.dados.get("solicitante", ""),
+                                                         fonte_chamado=self.p.tipo == "chamado"),
                                    esquema.ANALISE, self.p.pasta, self.p.pasta / "ia" / "analise_final.log")
         self._ajustar(final)
         final["perguntas"] = []
@@ -157,10 +158,29 @@ class Pipeline:
         self.p.dados["documento"] = str(arq.relative_to(self.p.pasta))
         self.p.concluir("documento")
 
+    @staticmethod
+    def _limpar(valor):
+        """Remove aspas escapadas que às vezes vêm no texto da IA (\\" em vez de ")."""
+        if isinstance(valor, str):
+            return valor.replace('\\"', '"')
+        if isinstance(valor, list):
+            return [Pipeline._limpar(v) for v in valor]
+        if isinstance(valor, dict):
+            return {k: Pipeline._limpar(v) for k, v in valor.items()}
+        return valor
+
     def _ajustar(self, an: dict):
+        an.update(self._limpar(an))
+        ab = an["abertura"]
+        if self.p.tipo == "chamado":
+            # Fidelidade: o rascunho de abertura escrito no chamado entra literalmente.
+            campos = (self.p.ler_json("chamado.json") or {}).get("campos", {})
+            for chave in ("proposito", "caminho", "descricao", "solicitante", "tem_anexo"):
+                if campos.get(chave):
+                    ab[chave] = campos[chave]
         sol = self.p.dados.get("solicitante")
         if sol:
-            an["abertura"]["solicitante"] = sol
+            ab["solicitante"] = sol
 
     # ------------------------------------------------------------------ execução
     def executar(self):
