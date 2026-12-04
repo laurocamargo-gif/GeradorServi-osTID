@@ -153,7 +153,8 @@ class ClaudeAPI(ProvedorIA):
             if not arq.exists():
                 continue
             dados, tipo = _imagem_base64(arq)
-            blocos.append({"type": "text", "text": f"Imagem: {nome}"})
+            arquivo = Path(nome).name
+            blocos.append({"type": "text", "text": f"Imagem {nome} (nas figuras, use no campo \"tela\" exatamente: {arquivo})"})
             blocos.append({"type": "image", "source": {"type": "base64", "media_type": tipo, "data": dados}})
         return blocos
 

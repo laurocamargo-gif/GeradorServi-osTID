@@ -392,3 +392,24 @@ def test_limpa_aspas_escapadas_da_ia():
     limpo = Pipeline._limpar(an)
     assert limpo["contexto"] == 'botão "Importar"' and limpo["lista"] == ['"z"']
     assert limpo["abertura"]["proposito"] == 'x "y"'
+
+
+def test_figuras_com_nome_em_outro_formato(tmp_path):
+    """Pela API, o modelo pode devolver 'telas_grade/tela.png', 'Imagem: tela', outra caixa…"""
+    from gerador.documento import localizar_tela
+    tela = next((FIX / "telas").glob("*.png"))
+    for nome in (tela.name, f"telas_grade/{tela.name}", f"telas\\\\{tela.name}", f"Imagem: {tela.name}",
+                 tela.stem, tela.name.upper()):
+        assert localizar_tela(FIX / "telas", nome) == FIX / "telas" / tela.name, nome
+    assert localizar_tela(FIX / "telas", "nao_existe.png") is None
+    an = json.loads((FIX / "ia" / "analise_final.json").read_text(encoding="utf-8"))
+    for p in an["passos"]:
+        if p["figura"]:
+            p["figura"]["tela"] = "telas_grade/" + p["figura"]["tela"]
+    an["passos"][0]["figura"]["tela"] = "sumiu.png"
+    avisos = []
+    d = Document(documento.gerar(an, FIX / "telas", tmp_path / "fig",
+                                 json.loads((FIX / "video.json").read_text(encoding="utf-8")),
+                                 tmp_path / "doc.docx", avisos))
+    assert len(d.inline_shapes) == sum(1 for p in an["passos"] if p["figura"]) - 1
+    assert avisos and "sumiu.png" in avisos[0]
