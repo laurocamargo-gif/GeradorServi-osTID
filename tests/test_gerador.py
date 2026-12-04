@@ -334,8 +334,12 @@ def test_esquema_compativel_com_saida_estruturada():
 
 def test_endpoint_foundry():
     from gerador.ia.claude_api import normalizar_endpoint
-    assert normalizar_endpoint("https://tid-x.services.ai.azure.com/anthropic/v1/messages") == \
-        {"base_url": "https://tid-x.services.ai.azure.com/anthropic/"}
+    assert normalizar_endpoint("https://tid-x.services.ai.azure.com/anthropic/v1/messages") == {"resource": "tid-x"}
+    # endpoint do projeto, copiado do portal: não serve para o Claude; usa só o recurso
+    assert normalizar_endpoint("https://tid-x.services.ai.azure.com/api/projects/meu-projeto") == {"resource": "tid-x"}
+    assert normalizar_endpoint("https://tid-x.cognitiveservices.azure.com/") == {"resource": "tid-x"}
+    assert normalizar_endpoint("https://gw.empresa.com/x/anthropic/v1/messages") == \
+        {"base_url": "https://gw.empresa.com/x/anthropic/"}
     assert normalizar_endpoint("tid-x") == {"resource": "tid-x"}
     assert normalizar_endpoint("") == {}
 
